@@ -18,6 +18,10 @@ object RecorderSettings {
     private const val KEY_HEALTH_MONITORING_ENABLED = "health_monitoring_enabled"
 
     private const val KEY_PHONE_RELAY_ENABLED = "phone_relay_enabled"
+    private const val KEY_DIAGNOSTICS_UPLOAD_ENABLED = "diagnostics_upload_enabled"
+
+    // Default ON preserves existing behaviour for installed users.
+    const val DEFAULT_DIAGNOSTICS_UPLOAD_ENABLED = true
 
     const val DEFAULT_RECORDER_ENABLED = true
 
@@ -51,6 +55,18 @@ object RecorderSettings {
 
     fun setPhoneRelayEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PHONE_RELAY_ENABLED, enabled).apply()
+    }
+
+    /**
+     * Health/status JSONL and investigation logs to Drive. Off means recordings are the
+     * only thing that leaves the watch; diagnostics stay on the watch for local inspection.
+     */
+    fun isDiagnosticsUploadEnabled(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_DIAGNOSTICS_UPLOAD_ENABLED, DEFAULT_DIAGNOSTICS_UPLOAD_ENABLED)
+    }
+
+    fun setDiagnosticsUploadEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DIAGNOSTICS_UPLOAD_ENABLED, enabled).apply()
     }
 
     fun isUploadWifiOnly(context: Context): Boolean {

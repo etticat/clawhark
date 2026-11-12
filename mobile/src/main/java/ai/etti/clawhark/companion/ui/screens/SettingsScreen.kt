@@ -42,6 +42,9 @@ fun SettingsScreen(
     onRecorder: (Boolean) -> Unit,
     onHealth: (Boolean) -> Unit,
     onWifiOnly: (Boolean) -> Unit,
+    onDiagnosticsUpload: (Boolean) -> Unit,
+    onPhoneRelay: (Boolean) -> Unit,
+    onRecordingOnly: () -> Unit,
     onUploadNow: () -> Unit,
     onRefreshFace: () -> Unit,
     onConnectDrive: () -> Unit,
@@ -85,16 +88,49 @@ fun SettingsScreen(
             ) { on -> if (on) onRecorder(true) else confirmStop = true }
             Hairline()
             ToggleRow(
-                "Health sensing",
-                "Heart rate, HRV, stress and movement. Off saves battery; the microphone is unaffected.",
+                "Heart rate, stress and movement",
+                "The watch's health sensors. Off saves battery and removes heart rate and stress from the " +
+                    "watch face; the microphone is unaffected.",
                 checked = snap?.healthMonitoringEnabled ?: false,
                 enabled = controllable,
                 onChange = onHealth
             )
             Hairline()
             ToggleRow(
+                "Send health and diagnostics to Drive",
+                "Off means recordings are the only thing that leaves the watch. Health data and logs stay " +
+                    "on the watch for a few days, then are discarded.",
+                checked = snap?.diagnosticsUploadEnabled ?: false,
+                enabled = controllable,
+                onChange = onDiagnosticsUpload
+            )
+            if (snap != null && (snap.healthMonitoringEnabled || snap.diagnosticsUploadEnabled)) {
+                Hairline()
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Just the microphone?", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Turns both of the above off in one go.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Ink.TextDim
+                        )
+                    }
+                    GhostButton("Recording only", onRecordingOnly, enabled = controllable)
+                }
+            }
+            Hairline()
+            ToggleRow(
+                "Upload through this phone",
+                "When the phone is nearby the watch hands recordings over by Bluetooth and the phone uploads " +
+                    "them, which saves the watch's battery. Off makes the watch always upload by itself.",
+                checked = snap?.phoneRelayEnabled ?: false,
+                enabled = controllable,
+                onChange = onPhoneRelay
+            )
+            Hairline()
+            ToggleRow(
                 "Upload on Wi-Fi only",
-                "Hold recordings on the watch until it's on Wi-Fi.",
+                "For the times the watch uploads by itself: hold recordings until it's on Wi-Fi.",
                 checked = snap?.uploadWifiOnly ?: false,
                 enabled = controllable,
                 onChange = onWifiOnly

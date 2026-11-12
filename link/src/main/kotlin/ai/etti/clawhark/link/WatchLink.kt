@@ -34,7 +34,11 @@ sealed class WatchRequest {
     data class UpdateSettings(
         val recorderEnabled: Boolean? = null,
         val healthMonitoringEnabled: Boolean? = null,
-        val uploadWifiOnly: Boolean? = null
+        val uploadWifiOnly: Boolean? = null,
+        /** Health/status data and diagnostic logs to Drive. Off = only recordings leave the watch. */
+        val diagnosticsUploadEnabled: Boolean? = null,
+        /** Hand recordings to the phone for uploading when it is nearby. */
+        val phoneRelayEnabled: Boolean? = null
     ) : WatchRequest()
 
     /**
@@ -72,6 +76,8 @@ sealed class WatchRequest {
                 recorderEnabled?.let { json.put(KEY_RECORDER_ENABLED, it) }
                 healthMonitoringEnabled?.let { json.put(KEY_HEALTH_ENABLED, it) }
                 uploadWifiOnly?.let { json.put(KEY_WIFI_ONLY, it) }
+                diagnosticsUploadEnabled?.let { json.put(KEY_DIAGNOSTICS_UPLOAD, it) }
+                phoneRelayEnabled?.let { json.put(KEY_PHONE_RELAY, it) }
             }
             is LinkDrive -> {
                 json.put(KEY_OP, OP_LINK_DRIVE).put(KEY_REFRESH_TOKEN, refreshToken)
@@ -92,6 +98,8 @@ sealed class WatchRequest {
         private const val KEY_RECORDER_ENABLED = "recorder_enabled"
         private const val KEY_HEALTH_ENABLED = "health_monitoring_enabled"
         private const val KEY_WIFI_ONLY = "upload_wifi_only"
+        private const val KEY_DIAGNOSTICS_UPLOAD = "diagnostics_upload_enabled"
+        private const val KEY_PHONE_RELAY = "phone_relay_enabled"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_CLIENT_ID = "client_id"
         private const val KEY_CLIENT_SECRET = "client_secret"
@@ -119,11 +127,14 @@ sealed class WatchRequest {
                     val request = UpdateSettings(
                         recorderEnabled = json.optBooleanOrNull(KEY_RECORDER_ENABLED),
                         healthMonitoringEnabled = json.optBooleanOrNull(KEY_HEALTH_ENABLED),
-                        uploadWifiOnly = json.optBooleanOrNull(KEY_WIFI_ONLY)
+                        uploadWifiOnly = json.optBooleanOrNull(KEY_WIFI_ONLY),
+                        diagnosticsUploadEnabled = json.optBooleanOrNull(KEY_DIAGNOSTICS_UPLOAD),
+                        phoneRelayEnabled = json.optBooleanOrNull(KEY_PHONE_RELAY)
                     )
                     // A settings request that changes nothing is a caller bug, not a no-op.
                     request.takeIf {
-                        it.recorderEnabled != null || it.healthMonitoringEnabled != null || it.uploadWifiOnly != null
+                        it.recorderEnabled != null || it.healthMonitoringEnabled != null || it.uploadWifiOnly != null ||
+                            it.diagnosticsUploadEnabled != null || it.phoneRelayEnabled != null
                     }
                 }
                 OP_LINK_DRIVE -> {
@@ -159,6 +170,8 @@ data class WatchSnapshot(
     val driveAccountEmail: String? = null,
     val healthMonitoringEnabled: Boolean = true,
     val uploadWifiOnly: Boolean = false,
+    val diagnosticsUploadEnabled: Boolean = true,
+    val phoneRelayEnabled: Boolean = true,
     val disclosureAccepted: Boolean = false,
     val batteryLevel: Int? = null,
     val batteryCharging: Boolean = false,
@@ -176,6 +189,8 @@ data class WatchSnapshot(
         .put("drive_account_email", driveAccountEmail ?: JSONObject.NULL)
         .put("health_monitoring_enabled", healthMonitoringEnabled)
         .put("upload_wifi_only", uploadWifiOnly)
+        .put("diagnostics_upload_enabled", diagnosticsUploadEnabled)
+        .put("phone_relay_enabled", phoneRelayEnabled)
         .put("disclosure_accepted", disclosureAccepted)
         .put("battery_level", batteryLevel ?: JSONObject.NULL)
         .put("battery_charging", batteryCharging)
@@ -194,6 +209,8 @@ data class WatchSnapshot(
             driveAccountEmail = json.optStringOrNull("drive_account_email"),
             healthMonitoringEnabled = json.optBoolean("health_monitoring_enabled", true),
             uploadWifiOnly = json.optBoolean("upload_wifi_only"),
+            diagnosticsUploadEnabled = json.optBoolean("diagnostics_upload_enabled", true),
+            phoneRelayEnabled = json.optBoolean("phone_relay_enabled", true),
             disclosureAccepted = json.optBoolean("disclosure_accepted"),
             batteryLevel = if (json.isNull("battery_level")) null else json.optInt("battery_level"),
             batteryCharging = json.optBoolean("battery_charging"),

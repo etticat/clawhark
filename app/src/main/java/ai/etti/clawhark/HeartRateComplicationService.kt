@@ -11,6 +11,11 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest
 class HeartRateComplicationService : ComplicationDataSourceService() {
     override fun onComplicationRequest(request: ComplicationRequest, listener: ComplicationRequestListener) {
         AppLog.init(this)
+        // Health sensing is off: show nothing rather than a stale or placeholder heart rate value.
+        if (!RecorderSettings.isHealthMonitoringEnabled(this)) {
+            listener.onComplicationData(NoDataComplicationData())
+            return
+        }
         val status = readStatus()
         listener.onComplicationData(buildData(request.complicationType, status, System.currentTimeMillis()))
     }

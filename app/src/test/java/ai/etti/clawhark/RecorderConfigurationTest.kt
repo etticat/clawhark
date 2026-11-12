@@ -5656,18 +5656,24 @@ class RecorderConfigurationTest {
         assertTrue(watchface.contains("ClawHarkStress"))
         assertTrue(watchface.contains("[BATTERY_PERCENT]"))
         assertTrue(watchface.contains("name=\"Battery\""))
-        assertTrue(watchface.contains("<PartText x=\"290\" y=\"118\" width=\"100\" height=\"30\" name=\"Battery\">"))
-        assertTrue(watchface.contains("<![CDATA[BAT %d%%]]>"))
+        // Battery sits on the bottom line, between heart rate and stress, so the text
+        // block owns everything between the time and that line.
+        assertTrue(watchface.contains("<PartText x=\"181\" y=\"392\" width=\"88\" height=\"28\" name=\"Battery\">"))
+        assertTrue(watchface.contains("<![CDATA[%d%%]]>"))
+        assertTrue(watchface.contains("<![CDATA[LOW %d%%]]>"))
+        assertTrue(!watchface.contains("BAT %d"))
+        assertTrue(watchface.contains("x=\"92\" y=\"392\" width=\"84\" height=\"28\""))
+        assertTrue(watchface.contains("x=\"274\" y=\"392\" width=\"84\" height=\"28\""))
         assertTrue(!watchface.contains("[HEART_RATE]"))
         assertTrue(!watchface.contains("HeartRateAttention"))
         assertTrue(!watchface.contains("HeartRateHigh"))
         assertTrue(watchface.contains("supportedTypes=\"LONG_TEXT SHORT_TEXT\""))
         assertTrue(watchface.contains("isCustomizable=\"false\""))
-        assertTrue(watchface.contains("x=\"40\" y=\"158\" width=\"370\" height=\"230\""))
-        assertTrue(watchface.contains("<BoundingRoundBox x=\"0\" y=\"0\" width=\"370\" height=\"230\" cornerRadius=\"24\" />"))
-        assertTrue(watchface.contains("<PartText x=\"28\" y=\"52\" width=\"314\" height=\"168\">"))
-        assertTrue(watchface.contains("<Text align=\"CENTER\" ellipsis=\"TRUE\" maxLines=\"5\" isAutoSize=\"TRUE\">"))
-        assertTrue(watchface.contains("<PartText x=\"28\" y=\"6\" width=\"314\" height=\"44\">"))
+        assertTrue(watchface.contains("x=\"40\" y=\"104\" width=\"370\" height=\"284\""))
+        assertTrue(watchface.contains("<BoundingRoundBox x=\"0\" y=\"0\" width=\"370\" height=\"284\" cornerRadius=\"24\" />"))
+        assertTrue(watchface.contains("<PartText x=\"28\" y=\"50\" width=\"314\" height=\"228\">"))
+        assertTrue(watchface.contains("<Text align=\"CENTER\" ellipsis=\"TRUE\" maxLines=\"8\" isAutoSize=\"TRUE\">"))
+        assertTrue(watchface.contains("<PartText x=\"28\" y=\"4\" width=\"314\" height=\"44\">"))
         assertTrue(watchface.contains("<Parameter expression=\"[COMPLICATION.TITLE]\" />"))
         assertTrue(watchface.contains("<Font family=\"SYNC_TO_DEVICE\" size=\"27\" color=\"#ffffffff\">"))
         // Plain black-and-white face: every text colour is white and there are
@@ -10461,18 +10467,25 @@ class RecorderConfigurationTest {
     }
 
     @Test
-    fun wffTopRowKeepsHeartRateAndBatteryFromColliding() {
+    fun wffBottomLineKeepsHeartRateBatteryAndStressFromColliding() {
         val watchface = File("../watchface/src/main/res/raw/watchface.xml").readText()
         val heartRateSlot = watchface.extractXmlBounds("""<ComplicationSlot\s+([^>]*name="ClawHarkHeartRate"[^>]*)>""")
         val stressSlot = watchface.extractXmlBounds("""<ComplicationSlot\s+([^>]*name="ClawHarkStress"[^>]*)>""")
         val battery = watchface.extractXmlBounds("""<PartText\s+([^>]*name="Battery"[^>]*)>""")
-        val hrStressGap = stressSlot.x - (heartRateSlot.x + heartRateSlot.width)
-        val stressBatteryGap = battery.x - (stressSlot.x + stressSlot.width)
+        val centerSlot = watchface.extractXmlBounds("""<ComplicationSlot\s+([^>]*name="ClawHarkStatus"[^>]*)>""")
+        val hrBatteryGap = battery.x - (heartRateSlot.x + heartRateSlot.width)
+        val batteryStressGap = stressSlot.x - (battery.x + battery.width)
 
-        assertTrue("Expected at least 8px gap between HR and stress labels, got $hrStressGap", hrStressGap >= 8)
-        assertTrue("Expected at least 4px gap between stress and battery labels, got $stressBatteryGap", stressBatteryGap >= 4)
-        assertTrue("Stress should sit between HR and battery", heartRateSlot.x < stressSlot.x && stressSlot.right <= battery.x)
-        assertTrue("Battery should stay inside the safe top row area", battery.x + battery.width <= 420)
+        // One small line at the very bottom: heart rate, battery, stress. Heart rate and
+        // stress vanish when health sensing is off; the text block owns everything above.
+        assertTrue("Expected at least 4px gap between HR and battery labels, got $hrBatteryGap", hrBatteryGap >= 4)
+        assertTrue("Expected at least 4px gap between battery and stress labels, got $batteryStressGap", batteryStressGap >= 4)
+        assertTrue("Battery should sit between HR and stress", heartRateSlot.x < battery.x && battery.x < stressSlot.x)
+        listOf(heartRateSlot.y, stressSlot.y, battery.y).forEach {
+            assertTrue("Bottom line must start below the text block", it >= centerSlot.y + centerSlot.height)
+        }
+        // At this height a 450px round screen is about 268px wide; stay inside it.
+        assertTrue("Bottom line must fit the round screen", heartRateSlot.x >= 91 && stressSlot.x + stressSlot.width <= 359)
         assertTrue("WFF must use app HR provider instead of stale platform HR", !watchface.contains("[HEART_RATE]"))
         assertTrue("WFF top row must use app stress provider", watchface.contains("StressComplicationService"))
         assertTrue(
@@ -10490,16 +10503,16 @@ class RecorderConfigurationTest {
         val watchface = File("../watchface/src/main/res/raw/watchface.xml").readText()
         val centerSlot = watchface.extractXmlBounds("""<ComplicationSlot\s+([^>]*name="ClawHarkStatus"[^>]*)>""")
         val longBody = watchface.extractXmlBounds(
-            """<Complication type="LONG_TEXT">.*?<PartText\s+([^>]*x="28"\s+y="52"\s+width="314"\s+height="168"[^>]*)>"""
+            """<Complication type="LONG_TEXT">.*?<PartText\s+([^>]*x="28"\s+y="50"\s+width="314"\s+height="228"[^>]*)>"""
         )
         val shortBody = watchface.extractXmlBounds(
-            """<Complication type="SHORT_TEXT">.*?<PartText\s+([^>]*x="28"\s+y="52"\s+width="314"\s+height="168"[^>]*)>"""
+            """<Complication type="SHORT_TEXT">.*?<PartText\s+([^>]*x="28"\s+y="50"\s+width="314"\s+height="228"[^>]*)>"""
         )
 
         assertEquals(40, centerSlot.x)
-        assertEquals(158, centerSlot.y)
+        assertEquals(104, centerSlot.y)
         assertEquals(370, centerSlot.width)
-        assertEquals(230, centerSlot.height)
+        assertEquals(284, centerSlot.height)
         listOf(longBody, shortBody).forEach { body ->
             val absolute = body.offsetBy(centerSlot)
             assertTrue("center body left should stay in round safe band: $absolute", absolute.x >= 68)
@@ -12074,9 +12087,9 @@ class RecorderConfigurationTest {
                         </PartImage>
                     </Complication>
                 </ComplicationSlot>
-                <ComplicationSlot x="40" y="158" width="370" height="230">
+                <ComplicationSlot x="40" y="104" width="370" height="284">
                     <Complication type="LONG_TEXT">
-                        <PartText x="28" y="52" width="314" height="168">
+                        <PartText x="28" y="50" width="314" height="228">
                         </PartText>
                     </Complication>
                 </ComplicationSlot>

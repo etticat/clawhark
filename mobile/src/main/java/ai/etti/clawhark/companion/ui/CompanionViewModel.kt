@@ -249,6 +249,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val summary = "v=${snapshot.appVersionName} enabled=${snapshot.recorderEnabled} recording=${snapshot.recording} " +
+            "diagnostics=${snapshot.diagnosticsUploadEnabled} relay=${snapshot.phoneRelayEnabled} " +
             "setUp=${snapshot.disclosureAccepted} driveLinked=${snapshot.driveLinked} health=${snapshot.healthMonitoringEnabled} " +
             "wifiOnly=${snapshot.uploadWifiOnly} face=${snapshot.watchfaceInstalled}"
         if (summary != lastSnapshotLogged) {
@@ -316,6 +317,20 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     fun setUploadWifiOnly(wifiOnly: Boolean) = watchOp(
         "wifi", WatchRequest.UpdateSettings(uploadWifiOnly = wifiOnly)
     ) { null }
+
+    fun setDiagnosticsUpload(enabled: Boolean) = watchOp(
+        "diagnostics", WatchRequest.UpdateSettings(diagnosticsUploadEnabled = enabled)
+    ) { if (enabled) null else "Only recordings will go to your Drive from now on." }
+
+    fun setPhoneRelay(enabled: Boolean) = watchOp(
+        "relay", WatchRequest.UpdateSettings(phoneRelayEnabled = enabled)
+    ) { null }
+
+    /** One tap for "I only want the audio": no health sensors, nothing but recordings to Drive. */
+    fun setRecordingOnly() = watchOp(
+        "recording-only",
+        WatchRequest.UpdateSettings(healthMonitoringEnabled = false, diagnosticsUploadEnabled = false)
+    ) { "Recording only: health sensing is off and only recordings go to your Drive." }
 
     /**
      * Force the watch to close the current chunk and upload everything it is holding, now.
@@ -638,6 +653,8 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                         recorderEnabled = request.recorderEnabled ?: s.recorderEnabled,
                         recording = request.recorderEnabled ?: s.recording,
                         healthMonitoringEnabled = request.healthMonitoringEnabled ?: s.healthMonitoringEnabled,
+                        diagnosticsUploadEnabled = request.diagnosticsUploadEnabled ?: s.diagnosticsUploadEnabled,
+                        phoneRelayEnabled = request.phoneRelayEnabled ?: s.phoneRelayEnabled,
                         uploadWifiOnly = request.uploadWifiOnly ?: s.uploadWifiOnly
                     )
                 )

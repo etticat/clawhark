@@ -26,6 +26,8 @@ class PhoneLinkHandlerTest {
         override fun disableRecorder() { calls += "disable"; recorderEnabled = false }
         override fun setHealthMonitoring(enabled: Boolean) { calls += "health=$enabled" }
         override fun setUploadWifiOnly(wifiOnly: Boolean) { calls += "wifi=$wifiOnly" }
+        override fun setDiagnosticsUpload(enabled: Boolean) { calls += "diagnostics=$enabled" }
+        override fun setPhoneRelay(enabled: Boolean) { calls += "relay=$enabled" }
         override fun adoptDriveToken(refreshToken: String, clientId: String?, clientSecret: String?) {
             calls += "adopt=$refreshToken" + (clientId?.let { "@$it" } ?: "")
         }
@@ -66,6 +68,15 @@ class PhoneLinkHandlerTest {
         val effects = FakeEffects()
         run(effects, WatchRequest.UpdateSettings(uploadWifiOnly = true))
         assertEquals(listOf("wifi=true"), effects.calls)
+    }
+
+    @Test
+    fun recordingOnlySwitchesReachTheWatchWithoutTouchingTheRecorder() {
+        val effects = FakeEffects()
+        run(effects, WatchRequest.UpdateSettings(healthMonitoringEnabled = false, diagnosticsUploadEnabled = false))
+        run(effects, WatchRequest.UpdateSettings(phoneRelayEnabled = false))
+        assertEquals(listOf("diagnostics=false", "health=false", "relay=false"), effects.calls)
+        assertTrue(effects.recorderEnabled)
     }
 
     @Test

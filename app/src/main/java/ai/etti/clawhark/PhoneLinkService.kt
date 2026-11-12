@@ -59,6 +59,8 @@ class PhoneLinkService : WearableListenerService() {
                     ?.takeIf { AuthManager.isAuthenticated() },
                 healthMonitoringEnabled = RecorderSettings.isHealthMonitoringEnabled(context),
                 uploadWifiOnly = RecorderSettings.isUploadWifiOnly(context),
+                diagnosticsUploadEnabled = RecorderSettings.isDiagnosticsUploadEnabled(context),
+                phoneRelayEnabled = RecorderSettings.isPhoneRelayEnabled(context),
                 disclosureAccepted = isSetUp(),
                 batteryLevel = status?.batteryFields?.batteryLevel,
                 batteryCharging = status?.batteryFields?.batteryCharging ?: false,
@@ -117,6 +119,16 @@ class PhoneLinkService : WearableListenerService() {
 
         override fun setUploadWifiOnly(wifiOnly: Boolean) {
             RecorderSettings.setUploadWifiOnly(context, wifiOnly)
+        }
+
+        override fun setDiagnosticsUpload(enabled: Boolean) {
+            AppLog.w(TAG, "Phone companion turned health/diagnostics upload ${if (enabled) "on" else "off"}")
+            RecorderSettings.setDiagnosticsUploadEnabled(context, enabled)
+        }
+
+        override fun setPhoneRelay(enabled: Boolean) {
+            AppLog.w(TAG, "Phone companion turned the recording relay ${if (enabled) "on" else "off"}")
+            RecorderSettings.setPhoneRelayEnabled(context, enabled)
         }
 
         override fun adoptDriveToken(refreshToken: String, clientId: String?, clientSecret: String?) {

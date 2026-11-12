@@ -14,6 +14,8 @@ class WatchLinkTest {
             WatchRequest.GetStatus,
             WatchRequest.UpdateSettings(recorderEnabled = false),
             WatchRequest.UpdateSettings(healthMonitoringEnabled = true, uploadWifiOnly = false),
+            WatchRequest.UpdateSettings(diagnosticsUploadEnabled = false),
+            WatchRequest.UpdateSettings(phoneRelayEnabled = false, healthMonitoringEnabled = false),
             WatchRequest.LinkDrive("1//0abc-DEF_123"),
             WatchRequest.LinkDrive("1//0abc", "123-web.apps.googleusercontent.com", "GOCSPX-x"),
             WatchRequest.LinkDrive("1//0abc", "123-android.apps.googleusercontent.com", null),
@@ -83,6 +85,8 @@ class WatchLinkTest {
             driveAccountEmail = null,
             healthMonitoringEnabled = false,
             uploadWifiOnly = true,
+            diagnosticsUploadEnabled = false,
+            phoneRelayEnabled = false,
             disclosureAccepted = true,
             batteryLevel = null,
             batteryCharging = true,
@@ -110,6 +114,9 @@ class WatchLinkTest {
     fun snapshotDefaultsAreSafeForOlderWatches() {
         val snapshot = WatchSnapshot.fromJson(org.json.JSONObject("{}"))
         assertTrue(snapshot.healthMonitoringEnabled)
+        // A watch too old to report these is uploading diagnostics and has no relay to disable.
+        assertTrue(snapshot.diagnosticsUploadEnabled)
+        assertTrue(snapshot.phoneRelayEnabled)
         assertEquals(false, snapshot.driveLinked)
         assertNull(snapshot.batteryLevel)
     }

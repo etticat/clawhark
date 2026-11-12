@@ -76,6 +76,8 @@ class RecordingService : Service() {
         private const val UPLOAD_CONTINUITY_PREFS = "upload_continuity"
         private const val KEY_LAST_MIC_HEARTBEAT_MS = "last_mic_heartbeat_ms"
         private const val KEY_LAST_MIC_UPLOAD_COMPLETED_MS = "last_mic_upload_completed_ms"
+        private const val DIAGNOSTICS_LOCAL_RETENTION_MS = 3L * 24 * 60 * 60 * 1000
+        private const val DIAGNOSTICS_PRUNE_INTERVAL_MS = 60L * 60 * 1000
         private const val KEY_LAST_BATTERY_RECOVERY_ENCODE_ATTEMPT_MS =
             "last_battery_recovery_encode_attempt_ms"
         private const val PERIODIC_STATUS_INTERVAL_MS = RecorderBatteryLifePolicy.MIC_HEALTH_CHECK_INTERVAL_MS
@@ -975,6 +977,8 @@ class RecordingService : Service() {
         getChunkDir().listFiles { file -> file.isFile && file.name.endsWith(".relaytmp") }
             ?.forEach { if (it.delete()) AppLog.d(TAG, "Removed interrupted relay encode ${it.name}") }
     }
+
+    private var lastDiagnosticsPruneMs = 0L
 
     @Volatile private var phoneRelayRunning = false
     private var lastPhoneRelayPassMs = 0L
@@ -2480,7 +2484,27 @@ class RecordingService : Service() {
         )
     }
 
+    /**
+     * "Recordings only": with diagnostics upload off nothing but audio goes to Drive. The
+     * batches stay on the watch for local inspection, bounded so they cannot grow forever.
+     */
+    private fun pruneUnsentDiagnostics(nowMs: Long) {
+        if (nowMs - lastDiagnosticsPruneMs < DIAGNOSTICS_PRUNE_INTERVAL_MS) return
+        lastDiagnosticsPruneMs = nowMs
+        val expired = healthMetricsStore.pendingFiles()
+            .filter { nowMs - it.lastModified() > DIAGNOSTICS_LOCAL_RETENTION_MS }
+        expired.forEach { it.delete() }
+        if (expired.isNotEmpty()) {
+            AppLog.i(TAG, "Diagnostics upload is off; removed ${expired.size} health batch(es) older than the local retention")
+        }
+    }
+
     private fun uploadHealthMetrics(force: Boolean = false) {
+        if (!RecorderSettings.isDiagnosticsUploadEnabled(this)) {
+            lastHealthUploadStatus = "OFF by setting"
+            pruneUnsentDiagnostics(System.currentTimeMillis())
+            return
+        }
         val now = System.currentTimeMillis()
         val adaptivePlan = currentAdaptiveBatteryPlan(now)
         if (!AdaptiveBatteryCadencePolicy.shouldRun(
@@ -3041,6 +3065,8 @@ class RecordingService : Service() {
     }
 
     private fun maybeUploadInvestigationLogs(reason: String, recordingFile: File? = null, force: Boolean = false) {
+        // Logs stay on the watch (AppLog bounds its own spool) when diagnostics upload is off.
+        if (!RecorderSettings.isDiagnosticsUploadEnabled(this)) return
         val now = System.currentTimeMillis()
         val adaptivePlan = currentAdaptiveBatteryPlan(now)
         if (!AdaptiveBatteryCadencePolicy.shouldRun(
