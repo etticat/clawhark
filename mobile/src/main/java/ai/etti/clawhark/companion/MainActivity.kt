@@ -1,6 +1,7 @@
 package ai.etti.clawhark.companion
 
 import ai.etti.clawhark.companion.data.DriveAuth
+import ai.etti.clawhark.companion.face.FaceWatchService
 import ai.etti.clawhark.companion.ui.CompanionViewModel
 import ai.etti.clawhark.companion.ui.LinkFlow
 import ai.etti.clawhark.companion.ui.UiState
@@ -99,6 +100,8 @@ class MainActivity : ComponentActivity() {
             // Poll only while the app is on screen; the watch does no work for us otherwise.
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 viewModel.onForeground()
+                // The app is visible, so Android allows the watcher to (re)start now.
+                FaceWatchService.sync(applicationContext)
                 while (true) {
                     viewModel.refresh()
                     delay(REFRESH_INTERVAL_MS)
@@ -340,6 +343,7 @@ private fun CompanionRoot(
                     onDiagnosticsUpload = viewModel::setDiagnosticsUpload,
                     onPhoneRelay = viewModel::setPhoneRelay,
                     onRecordingOnly = viewModel::setRecordingOnly,
+                    onFastFaceUpdates = viewModel::setFastFaceUpdates,
                     onUploadNow = viewModel::uploadNow,
                     onRefreshFace = viewModel::refreshAgentFace,
                     onConnectDrive = viewModel::startDriveLink,

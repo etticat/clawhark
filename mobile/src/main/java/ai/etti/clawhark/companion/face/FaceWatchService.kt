@@ -1,0 +1,180 @@
+package ai.etti.clawhark.companion.face
+
+import ai.etti.clawhark.companion.MainActivity
+import ai.etti.clawhark.companion.PhoneLog
+import ai.etti.clawhark.companion.R
+import ai.etti.clawhark.companion.data.CompanionPrefs
+import ai.etti.clawhark.companion.data.DriveAuth
+import ai.etti.clawhark.companion.data.Http
+import ai.etti.clawhark.companion.data.WatchClient
+import ai.etti.clawhark.companion.data.WatchPresence
+import ai.etti.clawhark.companion.recorder.upload.DriveChunkUploader
+import ai.etti.clawhark.link.WatchRequest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/**
+ * Keeps the watch face current without the watch polling: checks Drive for a new
+ * `agent_face.json` every minute and tells the watch to fetch it when one appears.
+ * Runs as a connected-device foreground service because it exists to keep a paired
+ * wearable in sync; the notification is silent and can be hidden by the user.
+ */
+class FaceWatchService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var started = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!CompanionPrefs(this).fastFaceUpdates) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!enterForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!started) {
+            started = true
+            PhoneLog.i(TAG, "watching Drive for watch face updates every ${FaceWatch.CHECK_INTERVAL_MS / 1000}s")
+            scope.launch { loop() }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun loop() {
+        val prefs = CompanionPrefs(applicationContext)
+        val checker = FaceChecker(applicationContext)
+        var failures = 0
+        while (scope.isActive && prefs.fastFaceUpdates) {
+            failures = when (checker.checkOnce()) {
+                FaceChecker.Result.Failed -> failures + 1
+                else -> 0
+            }
+            delay(FaceWatch.nextDelayMs(failures))
+        }
+        stopSelf()
+    }
+
+    private fun enterForeground(): Boolean = try {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Watch face updates", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Shown while ClawHark keeps your watch face up to date"
+                setShowBadge(false)
+            }
+        )
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_recorder_mic)
+            .setContentTitle("Keeping your watch face up to date")
+            .setContentText("Checks your Drive every minute so the watch doesn't have to.")
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(open)
+            .build()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        true
+    } catch (e: Exception) {
+        // Android refused a background start. The 15-minute worker still covers us.
+        PhoneLog.w(TAG, "could not start in the foreground: ${e.javaClass.simpleName}")
+        false
+    }
+
+    companion object {
+        private const val TAG = "FaceWatch"
+        private const val CHANNEL = "watch_face_updates"
+        private const val NOTIFICATION_ID = 4301
+
+        /** Start (or stop) according to the setting. Safe to call from anywhere, any time. */
+        fun sync(context: Context) {
+            val app = context.applicationContext
+            val intent = Intent(app, FaceWatchService::class.java)
+            if (CompanionPrefs(app).fastFaceUpdates && DriveAuth(app).isLinked) {
+                runCatching { ContextCompat.startForegroundService(app, intent) }
+                    .onFailure { PhoneLog.w(TAG, "start refused: ${it.javaClass.simpleName}") }
+            } else {
+                app.stopService(intent)
+            }
+            FaceWatchWorker.schedule(app)
+        }
+    }
+}
+
+/** One check: ask Drive about the face file and nudge the watch if it is new. */
+class FaceChecker(private val context: Context) {
+    enum class Result { Unchanged, Nudged, WatchUnreachable, Failed }
+
+    private val auth = DriveAuth(context)
+    private val prefs = CompanionPrefs(context)
+    private val watch = WatchClient(context)
+    private var folderId: String? = null
+
+    suspend fun checkOnce(): Result {
+        val token = auth.accessToken() ?: return Result.Failed
+        val folder = folderId ?: when (val result = DriveChunkUploader(auth).resolveFolder(token)) {
+            is DriveChunkUploader.Result.Ok -> result.value.also { folderId = it }
+            is DriveChunkUploader.Result.Blocked -> return Result.Failed
+        }
+        val query = "'$folder' in parents and name = '${FaceWatch.FILE_NAME}' and trashed = false"
+        val response = Http.get(
+            "https://www.googleapis.com/drive/v3/files?q=${Http.encode(query)}" +
+                "&orderBy=modifiedTime%20desc&pageSize=1&fields=files(id,md5Checksum,modifiedTime)",
+            token
+        )
+        if (response == null || !response.ok) {
+            if (response?.code == 404) folderId = null
+            return Result.Failed
+        }
+        val file = runCatching { JSONObject(response.body).optJSONArray("files")?.optJSONObject(0) }.getOrNull()
+        val current = FaceWatch.signature(
+            file?.optString("id"), file?.optString("md5Checksum"), file?.optString("modifiedTime")
+        )
+        if (FaceWatch.decide(current, prefs.lastDeliveredFaceSignature) == FaceWatch.Action.Nothing) {
+            return Result.Unchanged
+        }
+        val presence = watch.presence() as? WatchPresence.Installed ?: return Result.WatchUnreachable
+        val reply = watch.request(presence.nodeId, WatchRequest.RefreshAgentFace)
+        return if (reply?.ok == true) {
+            // Only now is this version "delivered"; an unreachable watch is retried next minute.
+            prefs.lastDeliveredFaceSignature = current
+            prefs.lastFaceNudgeAtMs = System.currentTimeMillis()
+            PhoneLog.i("FaceWatch", "new watch face published; told the watch to fetch it")
+            Result.Nudged
+        } else {
+            Result.WatchUnreachable
+        }
+    }
+}

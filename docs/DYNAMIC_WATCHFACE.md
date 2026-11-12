@@ -217,6 +217,14 @@ Priority audit fields written to Drive/latest include `agent_face_decision_signa
 
 Dynamic-face and complication-insight JSONL emission key off the visible presentation, hidden candidate/selection/competitor decision, and compact Agent Face audit signature. If a safety surface such as `mic_restarting` or `recorder_stopped` keeps the visible dynamic mode at `normal`, a changed hidden Agent candidate still emits a fresh audit record instead of waiting for the normal one-minute stable interval. Normal Drive presentation signature is included too, so unchanged Drive center lines still emit when root priority changes the effective range/warning state. Rejected explicit `dynamic_face` audit changes such as priority below threshold, eligibility, reason, or feedback key also emit even when visible Drive copy is unchanged.
 
+## Faster Delivery Through The Phone
+
+The watch's own Drive check runs about every 30 minutes to protect its battery. The phone companion removes that wait without a backend: with **Instant watch face updates** on, the phone asks Drive about `agent_face.json` once a minute (file id, checksum and modified time only) and, when a new version appears, sends the watch a refresh request over the Wear Data Layer. The watch then downloads and validates the payload through exactly the same path as its periodic sync, so nothing about the contract or its safety checks changes. If the watch is out of range the phone retries each minute until it answers. A 15-minute background check covers the case where Android stops the phone's watcher.
+
+## Face Layout
+
+The Watch Face Format face has three bands: the time at the top, one text block that owns everything beneath it (a title line plus up to eight auto-sized body lines), and a single small line at the very bottom with heart rate on the left, battery in the centre and stress on the right. When health sensing is turned off the heart rate and stress providers return no data, so those two labels disappear and only the battery percentage remains (shown as `LOW n%` when the system reports low battery).
+
 ## Local Dynamic Modes
 
 Local modes are selected from current watch data. They can completely change the face when that is more useful than normal text.

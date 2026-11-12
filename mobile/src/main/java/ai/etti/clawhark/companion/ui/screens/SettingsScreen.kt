@@ -45,6 +45,7 @@ fun SettingsScreen(
     onDiagnosticsUpload: (Boolean) -> Unit,
     onPhoneRelay: (Boolean) -> Unit,
     onRecordingOnly: () -> Unit,
+    onFastFaceUpdates: (Boolean) -> Unit,
     onUploadNow: () -> Unit,
     onRefreshFace: () -> Unit,
     onConnectDrive: () -> Unit,
@@ -106,7 +107,10 @@ fun SettingsScreen(
             )
             if (snap != null && (snap.healthMonitoringEnabled || snap.diagnosticsUploadEnabled)) {
                 Hairline()
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Just the microphone?", style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -140,6 +144,21 @@ fun SettingsScreen(
                 GhostButton("Upload now", onUploadNow, Modifier.weight(1f), enabled = controllable)
                 GhostButton("Sync face", onRefreshFace, Modifier.weight(1f), enabled = controllable)
             }
+        }
+
+        Spacer(Modifier.height(28.dp))
+        Eyebrow("Watch face")
+        Spacer(Modifier.height(12.dp))
+        Panel(padding = 0.dp) {
+            ToggleRow(
+                "Instant watch face updates",
+                "This phone checks your Drive every minute and tells the watch the moment your agent " +
+                    "publishes a new face, instead of the watch checking every 30 minutes. Shows a quiet " +
+                    "notification on this phone while it runs.",
+                checked = state.fastFaceUpdates,
+                enabled = true,
+                onChange = onFastFaceUpdates
+            )
         }
 
         Spacer(Modifier.height(28.dp))

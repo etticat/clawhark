@@ -93,7 +93,7 @@ python3 scripts/publish_face.py /tmp/agent_face.json
 
 - At least three short `--watchface-line` values, plus `--priority-reason` and `--feedback-key`, are required.
 - Priority is 1-100 or a label (`low`, `normal`, `high`, `urgent`, `critical`). The watch lets its own safety and health screens win over yours, and your content fades as it ages. Use `high` and above sparingly.
-- The watch fetches the file about every 30 minutes. For an immediate update the person taps **Sync face** in the phone app.
+- With the phone app's **Instant watch face updates** on (the default), the phone notices a new file within about a minute and tells the watch to fetch it. Without the phone nearby the watch checks by itself about every 30 minutes; the person can also tap **Sync face** in the phone app.
 - `docs/DYNAMIC_WATCHFACE.md` has the full field reference, including timed takeovers (`dynamic_face`) and background images.
 
 ## 7. Health and status (if asked)

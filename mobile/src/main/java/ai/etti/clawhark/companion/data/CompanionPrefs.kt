@@ -12,6 +12,20 @@ class CompanionPrefs(context: Context) {
         get() = prefs.getBoolean("onboarding_done", false)
         set(value) = prefs.edit().putBoolean("onboarding_done", value).apply()
 
+    /** Check Drive every minute for a new watch face and nudge the watch (foreground service). */
+    var fastFaceUpdates: Boolean
+        get() = prefs.getBoolean("fast_face_updates", true)
+        set(value) = prefs.edit().putBoolean("fast_face_updates", value).apply()
+
+    /** The published face version the watch was last told about. */
+    var lastDeliveredFaceSignature: String?
+        get() = prefs.getString("face_signature_delivered", null)
+        set(value) = prefs.edit().putString("face_signature_delivered", value).apply()
+
+    var lastFaceNudgeAtMs: Long
+        get() = prefs.getLong("face_nudge_at", 0L)
+        set(value) = prefs.edit().putLong("face_nudge_at", value).apply()
+
     /** The user has copied or shared the agent prompt at least once. */
     var agentHandoffDone: Boolean
         get() = prefs.getBoolean("agent_handoff_done", false)

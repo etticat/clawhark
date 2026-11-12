@@ -9,6 +9,7 @@ import ai.etti.clawhark.companion.data.DriveClient
 import ai.etti.clawhark.companion.data.DriveOverview
 import ai.etti.clawhark.companion.data.WatchClient
 import ai.etti.clawhark.companion.data.WatchPresence
+import ai.etti.clawhark.companion.face.FaceWatchService
 import ai.etti.clawhark.companion.recorder.upload.RecorderUploads
 import ai.etti.clawhark.companion.relay.RelayWorker
 import ai.etti.clawhark.link.WatchReply
@@ -67,6 +68,7 @@ data class UiState(
     val watch: WatchUi = WatchUi(),
     val drive: DriveUi = DriveUi(),
     val linkFlow: LinkFlow? = null,
+    val fastFaceUpdates: Boolean = true,
     /** The Play Store was just opened on the watch; the user should look at their wrist. */
     val installSentToWatch: Boolean = false,
     val agentScopes: Set<AgentScope> = AgentScope.Default,
@@ -104,7 +106,8 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             ),
             drive = DriveUi(phoneLinked = auth.isLinked, handoffPending = prefs.driveHandoffPending),
             agentScopes = if (prefs.hasAgentScopes) AgentScope.fromKeys(prefs.agentScopes) else AgentScope.Default,
-            agentHandoffDone = prefs.agentHandoffDone
+            agentHandoffDone = prefs.agentHandoffDone,
+            fastFaceUpdates = prefs.fastFaceUpdates
         )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -567,6 +570,13 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             prefs.agentScopes = next.map(AgentScope::key).toSet()
             it.copy(agentScopes = next)
         }
+    }
+
+    fun setFastFaceUpdates(enabled: Boolean) {
+        prefs.fastFaceUpdates = enabled
+        _state.update { it.copy(fastFaceUpdates = enabled) }
+        PhoneLog.i(TAG, "instant watch face updates ${if (enabled) "on" else "off"}")
+        FaceWatchService.sync(getApplication())
     }
 
     fun markAgentHandoff() {
