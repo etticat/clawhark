@@ -22,6 +22,8 @@ class PhoneLinkHandler(private val effects: Effects) {
         fun unlinkDrive()
         fun uploadNow(): Boolean
         fun refreshAgentFace(): Boolean
+        /** The watch's Drive link for the phone to upload with, or null when not linked. */
+        fun driveCredentials(): WatchReply.DriveCredentials?
     }
 
     fun handle(requestBytes: ByteArray?): ByteArray {
@@ -29,6 +31,7 @@ class PhoneLinkHandler(private val effects: Effects) {
             ?: return WatchReply(ok = false, note = WatchReply.NOTE_BAD_REQUEST).encode()
         var ok = true
         var note: String? = null
+        var drive: WatchReply.DriveCredentials? = null
         when (request) {
             WatchRequest.GetStatus -> Unit
             is WatchRequest.UpdateSettings -> {
@@ -54,7 +57,11 @@ class PhoneLinkHandler(private val effects: Effects) {
                 ok = false
                 note = WatchReply.NOTE_OPEN_WATCH_APP
             }
+            WatchRequest.ShareDrive -> {
+                drive = effects.driveCredentials()
+                ok = drive != null
+            }
         }
-        return WatchReply(ok = ok, note = note, snapshot = effects.snapshot()).encode()
+        return WatchReply(ok = ok, note = note, snapshot = effects.snapshot(), drive = drive).encode()
     }
 }

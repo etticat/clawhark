@@ -134,7 +134,17 @@ object UploadPolicy {
             "appProperties has { key='clawhark_sha256' and value='${literal(local.sha256)}' } and " +
             "appProperties has { key='clawhark_remote_path_sha256' and value='${literal(remotePathSha256)}' }"
 
-    fun fileMetadata(folderId: String, local: LocalChunk, remotePathSha256: String, meta: ChunkMeta): JSONObject {
+    /** Phone captures are raw ADTS; recordings relayed from the watch are MP4 audio. */
+    fun mimeTypeFor(fileName: String): String =
+        if (fileName.endsWith(".m4a", ignoreCase = true)) "audio/mp4" else ChunkNaming.MIME_TYPE
+
+    fun fileMetadata(
+        folderId: String,
+        local: LocalChunk,
+        remotePathSha256: String,
+        meta: ChunkMeta,
+        source: String = "phone"
+    ): JSONObject {
         val properties = JSONObject()
         fun put(key: String, value: String) {
             if (value.isNotEmpty() && (key + value).toByteArray(Charsets.UTF_8).size <= APP_PROPERTY_LIMIT_BYTES) {
@@ -144,7 +154,8 @@ object UploadPolicy {
         put("clawhark_kind", KIND_AUDIO_CHUNK)
         put("clawhark_remote_path_sha256", remotePathSha256)
         put("clawhark_sha256", local.sha256)
-        put("clawhark_source", "phone")
+        // "phone": recorded here. "watch": recorded on the watch, relayed and uploaded by the phone.
+        put("clawhark_source", source)
         put("clawhark_session", meta.sessionId)
         if (meta.startedAtMs > 0) put("clawhark_started_ms", meta.startedAtMs.toString())
         if (meta.startedAtMs > 0) put("clawhark_tz_offset_min", meta.tzOffsetMinutes.toString())
@@ -155,9 +166,12 @@ object UploadPolicy {
         return JSONObject()
             .put("name", local.name)
             .put("parents", JSONArray().put(folderId))
-            .put("description", description(meta))
+            .put("description", if (source == "watch") WATCH_RELAY_DESCRIPTION else description(meta))
             .put("appProperties", properties)
     }
+
+    const val WATCH_RELAY_DESCRIPTION =
+        "ClawHark watch recording, handed to the phone over Bluetooth and uploaded from there."
 
     /** Plain-language note shown in Drive's file details. */
     fun description(meta: ChunkMeta): String = buildString {

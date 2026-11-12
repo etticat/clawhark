@@ -144,6 +144,18 @@ object AuthManager {
         AppLog.i(TAG, "Drive refresh token adopted from phone companion")
     }
 
+    /**
+     * The Drive link in a form the phone companion can use to upload on the watch's behalf.
+     * Client id/secret are null when the token belongs to the watch's own client, which the
+     * phone build shares. Callers must never log the result.
+     */
+    fun exportForPhone(): Triple<String, String?, String?>? {
+        val refreshToken = requirePrefs().getString(PREF_REFRESH_TOKEN, null) ?: return null
+        val overrideId = requirePrefs().getString(PREF_TOKEN_CLIENT_ID, null)?.takeIf { it.isNotBlank() }
+        val overrideSecret = requirePrefs().getString(PREF_TOKEN_CLIENT_SECRET, null).takeIf { overrideId != null }
+        return Triple(refreshToken, overrideId, overrideSecret)
+    }
+
     /** The client that issued the stored refresh token: the phone's if it sent one, else ours. */
     private fun refreshClient(): Pair<String, String> {
         val id = requirePrefs().getString(PREF_TOKEN_CLIENT_ID, null)

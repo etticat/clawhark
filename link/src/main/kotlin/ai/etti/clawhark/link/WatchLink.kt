@@ -57,6 +57,12 @@ sealed class WatchRequest {
     /** Re-download ClawHark/agent_face.json from Drive now. */
     data object RefreshAgentFace : WatchRequest()
 
+    /**
+     * Ask the watch for its Drive credentials so the phone can upload on its behalf. Both
+     * ends are the same app, signed with the same key, on the user's own paired devices.
+     */
+    data object ShareDrive : WatchRequest()
+
     fun encode(): ByteArray {
         val json = JSONObject().put(KEY_VERSION, WatchLink.PROTOCOL_VERSION)
         when (this) {
@@ -75,6 +81,7 @@ sealed class WatchRequest {
             UnlinkDrive -> json.put(KEY_OP, OP_UNLINK_DRIVE)
             UploadNow -> json.put(KEY_OP, OP_UPLOAD_NOW)
             RefreshAgentFace -> json.put(KEY_OP, OP_REFRESH_FACE)
+            ShareDrive -> json.put(KEY_OP, OP_SHARE_DRIVE)
         }
         return json.toString().toByteArray(Charsets.UTF_8)
     }
@@ -95,6 +102,7 @@ sealed class WatchRequest {
         private const val OP_UNLINK_DRIVE = "unlink_drive"
         private const val OP_UPLOAD_NOW = "upload_now"
         private const val OP_REFRESH_FACE = "refresh_agent_face"
+        private const val OP_SHARE_DRIVE = "share_drive"
 
         /** Returns null for anything malformed, oversized, or from a newer incompatible protocol. */
         fun decode(bytes: ByteArray?): WatchRequest? {
@@ -132,6 +140,7 @@ sealed class WatchRequest {
                 OP_UNLINK_DRIVE -> UnlinkDrive
                 OP_UPLOAD_NOW -> UploadNow
                 OP_REFRESH_FACE -> RefreshAgentFace
+                OP_SHARE_DRIVE -> ShareDrive
                 else -> null
             }
         }
@@ -198,13 +207,30 @@ data class WatchSnapshot(
 data class WatchReply(
     val ok: Boolean,
     val note: String? = null,
-    val snapshot: WatchSnapshot? = null
+    val snapshot: WatchSnapshot? = null,
+    /** Only ever present in the reply to [WatchRequest.ShareDrive]. Never log it. */
+    val drive: DriveCredentials? = null
 ) {
+    data class DriveCredentials(val refreshToken: String, val clientId: String?, val clientSecret: String?) {
+        override fun toString(): String = "DriveCredentials(redacted)"
+    }
+
     fun encode(): ByteArray = JSONObject()
         .put("v", WatchLink.PROTOCOL_VERSION)
         .put("ok", ok)
         .put("note", note ?: JSONObject.NULL)
         .put("status", snapshot?.toJson() ?: JSONObject.NULL)
+        .apply {
+            drive?.let {
+                put(
+                    "drive",
+                    JSONObject()
+                        .put("refresh_token", it.refreshToken)
+                        .put("client_id", it.clientId ?: JSONObject.NULL)
+                        .put("client_secret", it.clientSecret ?: JSONObject.NULL)
+                )
+            }
+        }
         .toString()
         .toByteArray(Charsets.UTF_8)
 
@@ -221,7 +247,12 @@ data class WatchReply(
                 WatchReply(
                     ok = json.getBoolean("ok"),
                     note = json.optStringOrNull("note"),
-                    snapshot = json.optJSONObject("status")?.let(WatchSnapshot::fromJson)
+                    snapshot = json.optJSONObject("status")?.let(WatchSnapshot::fromJson),
+                    drive = json.optJSONObject("drive")?.let { d ->
+                        d.optString("refresh_token").takeIf { it.isNotBlank() }?.let { token ->
+                            DriveCredentials(token, d.optStringOrNull("client_id"), d.optStringOrNull("client_secret"))
+                        }
+                    }
                 )
             } catch (_: Exception) {
                 null

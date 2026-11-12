@@ -31,6 +31,7 @@ Phone companion: `mobile/src/main/java/ai/etti/clawhark/companion/` (Jetpack Com
 - `data/DriveAuth.kt`, `data/WatchClient.kt` (phone) - device-code OAuth with the watch's client, token hand-off to the watch
 - `agent/AgentPrompt.kt` (phone) - the prompt users paste into their agent; it points at `docs/AGENT_SETUP.md`
 - `recorder/` (phone) - emergency phone recorder for when the watch is unavailable: foreground mic service, crash-safe ADTS `.aac` chunks named `chunk_<ts>_phone.aac`, uploaded to the same `ClawHark/` root. It does not and cannot record phone calls; it marks the gap and resumes.
+- Recording relay: with the phone nearby, the watch hands finished recordings to it over the Data Layer instead of uploading itself (`PhoneRelay.kt`, `RelayAacEncoder.kt` on the watch; `relay/` on the phone; wire format in `link/RelayLink.kt`). The watch compresses first with the lean encoder (raw is 58 MB per chunk and Bluetooth carries about 125 KB/s), sends in resumable 1 MB segments, and deletes its copy only when the phone reports that exact file (name, size, SHA-256) verified in Drive. No phone in range, or a phone without Drive: the watch's own upload path runs unchanged.
 - The phone is optional. Never make the watch depend on it, and never add a backend, analytics, or crash SDK to either app.
 
 Audio path:

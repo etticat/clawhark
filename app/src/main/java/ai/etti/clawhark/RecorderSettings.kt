@@ -17,7 +17,14 @@ object RecorderSettings {
     private const val KEY_DISCLOSURE_ACCEPTED = "disclosure_accepted"
     private const val KEY_HEALTH_MONITORING_ENABLED = "health_monitoring_enabled"
 
+    private const val KEY_PHONE_RELAY_ENABLED = "phone_relay_enabled"
+
     const val DEFAULT_RECORDER_ENABLED = true
+
+    // When the phone companion is nearby, hand finished recordings to it over Bluetooth and
+    // let the phone compress and upload. Saves the watch the two most expensive jobs it has
+    // besides recording. With no phone in range the watch uploads by itself as before.
+    const val DEFAULT_PHONE_RELAY_ENABLED = true
 
     // Default OFF preserves the existing "upload over any network" behaviour for
     // already-installed users; the toggle lets data/battery-conscious users opt in.
@@ -36,6 +43,14 @@ object RecorderSettings {
 
     fun setRecorderEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_RECORDER_ENABLED, enabled).apply()
+    }
+
+    fun isPhoneRelayEnabled(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_PHONE_RELAY_ENABLED, DEFAULT_PHONE_RELAY_ENABLED)
+    }
+
+    fun setPhoneRelayEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PHONE_RELAY_ENABLED, enabled).apply()
     }
 
     fun isUploadWifiOnly(context: Context): Boolean {

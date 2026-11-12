@@ -149,7 +149,7 @@ fun SettingsScreen(
             Text(
                 "ClawHark has no backend. No account, no analytics, no tracking. This app talks to " +
                     "your watch over Bluetooth and to Google Drive: to connect it, and to upload " +
-                    "anything you record on this phone. That is all.",
+                    "what you record on this phone or what your watch hands over. That is all.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Ink.TextDim,
                 modifier = Modifier.padding(20.dp)

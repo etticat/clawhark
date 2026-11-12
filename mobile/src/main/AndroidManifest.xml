@@ -46,6 +46,21 @@
             android:name=".recorder.RecorderService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- Watch relay: the watch hands finished recordings to the phone over Bluetooth and
+             the phone compresses and uploads them, so the watch does not have to. -->
+        <service
+            android:name=".relay.WatchRelayService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/clawhark/relay"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".recorder.RecorderBootReceiver"
             android:exported="false">

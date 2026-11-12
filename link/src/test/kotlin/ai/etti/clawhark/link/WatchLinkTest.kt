@@ -19,7 +19,8 @@ class WatchLinkTest {
             WatchRequest.LinkDrive("1//0abc", "123-android.apps.googleusercontent.com", null),
             WatchRequest.UnlinkDrive,
             WatchRequest.UploadNow,
-            WatchRequest.RefreshAgentFace
+            WatchRequest.RefreshAgentFace,
+            WatchRequest.ShareDrive
         )
         requests.forEach { assertEquals(it, roundTrip(it)) }
     }

@@ -32,6 +32,11 @@ class PhoneLinkHandlerTest {
         override fun unlinkDrive() { calls += "unlink" }
         override fun uploadNow(): Boolean { calls += "upload"; return serviceReachable }
         override fun refreshAgentFace(): Boolean { calls += "face"; return serviceReachable }
+        var driveLinked = true
+        override fun driveCredentials(): WatchReply.DriveCredentials? {
+            calls += "share"
+            return if (driveLinked) WatchReply.DriveCredentials("tok", null, null) else null
+        }
     }
 
     private fun run(effects: FakeEffects, request: WatchRequest): WatchReply =
@@ -96,6 +101,19 @@ class PhoneLinkHandlerTest {
         run(effects, WatchRequest.LinkDrive("tok2", "web-client", "secret"))
         run(effects, WatchRequest.UnlinkDrive)
         assertEquals(listOf("adopt=tok", "adopt=tok2@web-client", "unlink"), effects.calls)
+    }
+
+    @Test
+    fun sharingDriveReturnsCredentialsOnlyWhenLinkedAndOnlyForThatRequest() {
+        val linked = run(FakeEffects(), WatchRequest.ShareDrive)
+        assertTrue(linked.ok)
+        assertEquals("tok", linked.drive?.refreshToken)
+        val unlinked = run(FakeEffects().apply { driveLinked = false }, WatchRequest.ShareDrive)
+        assertFalse(unlinked.ok)
+        assertNull(unlinked.drive)
+        // No other request may ever carry credentials back.
+        assertNull(run(FakeEffects(), WatchRequest.GetStatus).drive)
+        assertNull(run(FakeEffects(), WatchRequest.UploadNow).drive)
     }
 
     @Test

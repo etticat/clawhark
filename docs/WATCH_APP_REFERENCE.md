@@ -33,6 +33,17 @@ ClawHark's watch package is `ai.etti.clawhark`. Do not install or operate a seco
 - **Comprehensive logging** — persistent file log + logcat for easy debugging
 - **Resilient** — handles phone calls, mic interruptions, network failures gracefully
 
+## Phone Relay
+
+When the phone companion is within Bluetooth range and linked to Drive, the watch stops doing its own uploading:
+
+1. A finished chunk is compressed on the watch with a lean AAC encoder (about 50 seconds for 30 minutes of audio on a Pixel Watch 3; the original encode loop took about 7 minutes).
+2. The 7 MB result goes to the phone over the Wear Data Layer in resumable 1 MB segments. No Wi-Fi is used on the watch.
+3. The phone uploads to the same `ClawHark/` folder and verifies size and checksum with Drive. If the watch had to send a raw `.wav` (the lean encode failed), the phone compresses it first.
+4. The watch asks the phone about that exact file (name, size, SHA-256) and deletes its copy only on an explicit "uploaded". Anything else (out of range, timeout, failure) keeps the recording on the watch.
+
+On battery the watch hands over one recent recording per pass, at most every 10 minutes, and leaves any older backlog for the charger, where it sends everything. With no phone nearby, or a phone that is not linked to Drive, the watch's own Drive upload path runs exactly as before. If the phone is not linked but the watch is, the phone asks the watch for its Drive link and uses that.
+
 ## Architecture
 
 ```

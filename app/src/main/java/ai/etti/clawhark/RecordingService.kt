@@ -855,6 +855,13 @@ class RecordingService : Service() {
                         inFlightDurableChunkSnapshots.any { ManualRecordingDrain.includes(File(it), through) }
                     }
                     if (isRecording && requestedCaptureActive) forceRotateRequested = true
+                    // With the phone companion nearby, hand recordings to it as they are and
+                    // let the phone compress and upload: no encoding and no Wi-Fi on the watch.
+                    val relay = PhoneRelay(this@RecordingService)
+                        .takeIf { RecorderSettings.isPhoneRelayEnabled(this@RecordingService) }
+                    val relayNode = relay?.readyPhone()
+                    if (relayNode != null) AppLog.i(TAG, "Manual upload goes through the phone companion")
+                    deleteStaleRelayEncodes()
                     val complete = ManualRecordingDrain.run(
                         through = through,
                         pending = { getRecordings(includeRawRecovery = true) },
@@ -868,18 +875,23 @@ class RecordingService : Service() {
                         },
                         prepare = { source ->
                             progress("Preparing ${source.name} · $uploaded uploaded")
-                            prepareManualRecording(source)
+                            if (relayNode != null) prepareRecordingForRelay(source) else prepareManualRecording(source)
                         },
                         uploadVerified = { file ->
                             progress("Uploading ${file.name} · $uploaded uploaded")
                             totalUploadsAttempted++
                             val started = System.currentTimeMillis()
-                            val ok = withSerializedDriveOperation("manual-recording-upload") {
-                                driveUploader.uploadFile(file)
+                            val ok = if (relay != null && relayNode != null) {
+                                relay.relayVerified(relayNode, file) { progress("$it · $uploaded uploaded") }
+                            } else {
+                                withSerializedDriveOperation("manual-recording-upload") {
+                                    driveUploader.uploadFile(file)
+                                }.also {
+                                    appendLatestDriveManifestEvidence(started, emitTransferAttribution = false,
+                                        operationFilter = "recording_upload")
+                                    recordDriveOutcome("recording_upload", it, if (it) file.length() else 0L)
+                                }
                             }
-                            appendLatestDriveManifestEvidence(started, emitTransferAttribution = false,
-                                operationFilter = "recording_upload")
-                            recordDriveOutcome("recording_upload", ok, if (ok) file.length() else 0L)
                             if (ok) {
                                 uploaded++
                                 totalUploadsSucceeded++
@@ -908,6 +920,131 @@ class RecordingService : Service() {
                 }
             }
         }
+
+    /**
+     * A recording exactly as it should travel to the phone: compressed files as they are,
+     * raw captures with a correct WAV header. Unlike [prepareManualRecording] this never
+     * encodes; compressing is the phone's job on this path.
+     */
+    private fun prepareRecordingForRelay(source: File): File? {
+        if (!source.exists()) return null
+        if (source.extension.equals("m4a", true)) return source.takeIf(::isValidAacContainer)
+        val existingAac = File(getChunkDir(), "chunk_${ManualRecordingDrain.timestampOf(source)}.m4a")
+        if (existingAac.exists() && isValidAacContainer(existingAac)) {
+            deleteDurablePcmSnapshot(source, "matching-aac-phone-relay")
+            return existingAac
+        }
+        val recovery = interruptedAudioRecoveryCandidates().find { it.pcmFile == source } ?: return null
+        if (!finalizeDurablePcmSnapshot(source, recovery.pcmBytes)) return null
+        // Compress before sending: about one minute of Bluetooth instead of eight. If that
+        // fails for any reason the raw capture goes over as it is and the phone compresses.
+        inFlightDurableChunkSnapshots += source.absolutePath
+        try {
+            val temp = File(getChunkDir(), existingAac.name + ".relaytmp")
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            return when (val outcome = RelayAacEncoder.encode(source, temp)) {
+                is RelayAacEncoder.Outcome.Encoded -> {
+                    val tookMs = android.os.SystemClock.elapsedRealtime() - startedAt
+                    if (temp.renameTo(existingAac) && isValidAacContainer(existingAac)) {
+                        AppLog.i(
+                            TAG,
+                            "Relay encode: ${source.name} ${source.length() / 1024}KB → ${existingAac.length() / 1024}KB " +
+                                "(${outcome.durationMs / 1000}s of audio) in ${tookMs}ms"
+                        )
+                        deleteDurablePcmSnapshot(source, "aac-encoded-for-phone-relay")
+                        existingAac
+                    } else {
+                        temp.delete()
+                        existingAac.delete()
+                        source
+                    }
+                }
+                is RelayAacEncoder.Outcome.Failed -> {
+                    AppLog.w(TAG, "Relay encode failed for ${source.name} (${outcome.reason}); sending it raw")
+                    temp.delete()
+                    source
+                }
+            }
+        } finally {
+            inFlightDurableChunkSnapshots.remove(source.absolutePath)
+        }
+    }
+
+    /** Half-written relay encodes left by a killed process. Call only while holding the upload mutex. */
+    private fun deleteStaleRelayEncodes() {
+        getChunkDir().listFiles { file -> file.isFile && file.name.endsWith(".relaytmp") }
+            ?.forEach { if (it.delete()) AppLog.d(TAG, "Removed interrupted relay encode ${it.name}") }
+    }
+
+    @Volatile private var phoneRelayRunning = false
+    private var lastPhoneRelayPassMs = 0L
+    private val phoneRelayRetryNotBefore = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Routine hand-off to the phone. Called from the periodic upload tick; does nothing
+     * unless the companion is within Bluetooth range. On battery it moves one file per
+     * pass so a large backlog cannot keep the radio busy; on the charger it clears it.
+     */
+    private fun maybeRelayToPhone(reason: String) {
+        if (!RecorderSettings.isPhoneRelayEnabled(this)) return
+        if (phoneRelayRunning || manualUploadRunning) return
+        val now = System.currentTimeMillis()
+        val charging = lastBatteryCharging
+        if (!PhoneRelayPolicy.passDue(now, lastPhoneRelayPassMs, charging)) return
+        if (getRecordings(includeRawRecovery = true).isEmpty()) return
+        lastPhoneRelayPassMs = now
+        phoneRelayRunning = true
+        scope.launch(Dispatchers.IO) {
+            try {
+                relayFinishedRecordingsToPhone(reason, PhoneRelayPolicy.filesAllowed(charging), charging)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.e(TAG, "Phone relay pass failed; recordings stay on the watch", e)
+            } finally {
+                phoneRelayRunning = false
+            }
+        }
+    }
+
+    private suspend fun relayFinishedRecordingsToPhone(reason: String, maxFiles: Int, charging: Boolean) {
+        val relay = PhoneRelay(this)
+        val node = relay.readyPhone() ?: return
+        recordingUploadMutex.withLock {
+            deleteStaleRelayEncodes()
+            var relayed = 0
+            var attempted = 0
+            // Newest first: what just happened is what the user is most likely to want.
+            for (source in getRecordings(includeRawRecovery = true).sortedByDescending { it.name }) {
+                if (attempted >= maxFiles) break
+                val now = System.currentTimeMillis()
+                if (!PhoneRelayPolicy.eligible(
+                        now, source.lastModified(), charging, phoneRelayRetryNotBefore[source.name] ?: 0L
+                    )
+                ) continue
+                val ready = prepareRecordingForRelay(source) ?: continue
+                attempted++
+                totalUploadsAttempted++
+                if (!relay.relayVerified(node, ready)) {
+                    // One stuck file must not block the ones behind it on later passes.
+                    phoneRelayRetryNotBefore[source.name] = now + PhoneRelayPolicy.RETRY_AFTER_FAILURE_MS
+                    lastUploadStatus = "PHONE RELAY pending ${ready.name}"
+                    continue
+                }
+                phoneRelayRetryNotBefore.remove(source.name)
+                // The phone has confirmed this exact file verified in Drive.
+                if (ready.exists() && !ready.delete()) break
+                relayed++
+                totalUploadsSucceeded++
+                lastMicUploadCompletedMs = System.currentTimeMillis()
+                uploadContinuityPrefs.edit()
+                    .putLong(KEY_LAST_MIC_UPLOAD_COMPLETED_MS, lastMicUploadCompletedMs).apply()
+                lastUploadStatus = "OK ${ready.name} via phone"
+                writeBridgeStatus("phone-relay-file-finished")
+            }
+            if (relayed > 0) AppLog.i(TAG, "Phone relay ($reason): $relayed recording(s) verified in Drive via the phone")
+        }
+    }
 
     private suspend fun prepareManualRecording(source: File): File? {
         if (!source.exists()) return null
@@ -3813,6 +3950,7 @@ class RecordingService : Service() {
     }
 
     private fun uploadPendingRecordings(force: Boolean = false, reason: String = "pending-upload") {
+        if (!force) maybeRelayToPhone(reason)
         if (manualUploadRunning) return
         val now = System.currentTimeMillis()
         val adaptivePlan = currentAdaptiveBatteryPlan(now)

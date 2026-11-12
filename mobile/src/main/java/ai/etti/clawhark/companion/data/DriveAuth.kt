@@ -92,6 +92,26 @@ class DriveAuth(context: Context) {
         get() = prefs.getString(KEY_TOKEN_CLIENT_ID, null)?.takeIf { it.isNotBlank() }
             ?.let { it to prefs.getString(KEY_TOKEN_CLIENT_SECRET, "").orEmpty() }
 
+    /**
+     * Use the Drive link the watch already has, so the phone can upload on its behalf
+     * without a second sign-in. A null client means the token belongs to the device-code
+     * client both apps are built with.
+     */
+    fun adoptFromWatch(refreshToken: String, clientId: String?, clientSecret: String?) {
+        prefs.edit()
+            .putString(KEY_REFRESH, refreshToken)
+            .remove(KEY_ACCESS)
+            .putLong(KEY_EXPIRY, 0)
+            .apply {
+                if (clientId.isNullOrBlank()) {
+                    remove(KEY_TOKEN_CLIENT_ID).remove(KEY_TOKEN_CLIENT_SECRET)
+                } else {
+                    putString(KEY_TOKEN_CLIENT_ID, clientId).putString(KEY_TOKEN_CLIENT_SECRET, clientSecret.orEmpty())
+                }
+            }
+            .apply()
+    }
+
     sealed interface SignInResult {
         data object Linked : SignInResult
         data class Failed(val message: String) : SignInResult

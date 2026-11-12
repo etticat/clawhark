@@ -1,6 +1,7 @@
 package ai.etti.clawhark
 
 import ai.etti.clawhark.link.WatchLink
+import ai.etti.clawhark.link.WatchReply
 import ai.etti.clawhark.link.WatchRequest
 import ai.etti.clawhark.link.WatchSnapshot
 import android.Manifest
@@ -145,6 +146,12 @@ class PhoneLinkService : WearableListenerService() {
         override fun refreshAgentFace(): Boolean = runCatching {
             context.startService(serviceIntent(RecordingService.ACTION_REFRESH_AGENT_FACE))
         }.isSuccess
+
+        override fun driveCredentials(): WatchReply.DriveCredentials? {
+            val (token, clientId, clientSecret) = AuthManager.exportForPhone() ?: return null
+            AppLog.i(TAG, "Shared the watch's Drive link with the phone companion")
+            return WatchReply.DriveCredentials(token, clientId, clientSecret)
+        }
 
         private fun serviceIntent(action: String) =
             Intent(context, RecordingService::class.java).setAction(action)

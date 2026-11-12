@@ -190,7 +190,9 @@ fun HomeScreen(
                         when {
                             !state.watch.reachable -> "Your watch is out of range, so this can't reach it right now."
                             !snap.driveLinked -> "Connect Drive first; the watch has nowhere to upload to."
-                            else -> "Sends everything on the watch to your Drive right away, including what it is recording now."
+                            else -> "Sends everything on the watch to your Drive right away, including what it is " +
+                                "recording now. While this phone is nearby, recordings travel through it: the watch " +
+                                "hands them over by Bluetooth and the phone does the uploading."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = Ink.TextMuted

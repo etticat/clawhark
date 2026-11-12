@@ -44,7 +44,7 @@ There is no ClawHark server, account, or API. The watch uploads straight to a `C
 | --- | --- |
 | **Watch app** (`app/`) | Continuous 16 kHz recording in 30-minute AAC chunks, Drive upload with retry, optional heart rate / HRV / stress / movement sensing, status complications. Standalone: it never needs the phone. |
 | **Watch face** (`watchface/`) | Watch Face Format face that shows time, live heart rate, and a centre block your agent can write to. |
-| **Phone companion** (`mobile/`) | Setup tool: finds the watch, connects Drive, changes watch settings, and generates the prompt you hand to your agent. Also a fallback recorder for when the watch is unavailable. |
+| **Phone companion** (`mobile/`) | Setup tool: finds the watch, connects Drive, changes watch settings, and generates the prompt you hand to your agent. While it is nearby it also does the watch's uploading (the watch hands recordings over by Bluetooth, saving its battery), and it is a fallback recorder for when the watch is unavailable. |
 | **Agent tools** (`scripts/`, `openclaw/`, `docs/AGENT_SETUP.md`) | Everything an agent needs to get its own Drive access, pull and transcribe recordings, read health data, and publish to the watch face. |
 
 ## 🤖 Agent-first

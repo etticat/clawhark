@@ -78,7 +78,7 @@ internal class DriveChunkUploader(private val auth: DriveAuth) {
      * Upload one chunk, or recognise that an earlier attempt already landed. Returns the
      * Drive file id only once Drive reports the same size and MD5 as the local file.
      */
-    fun upload(token: String, folderId: String, file: File, meta: ChunkMeta): Result<String> {
+    fun upload(token: String, folderId: String, file: File, meta: ChunkMeta, source: String = "phone"): Result<String> {
         val local = try {
             describe(file)
         } catch (_: IOException) {
@@ -102,7 +102,7 @@ internal class DriveChunkUploader(private val auth: DriveAuth) {
         }
 
         val reply = try {
-            multipart(token, file, UploadPolicy.fileMetadata(folderId, local, pathSha, meta).toString())
+            multipart(token, file, UploadPolicy.fileMetadata(folderId, local, pathSha, meta, source).toString())
         } catch (_: IOException) {
             return Result.Blocked(UploadBlock.Offline)
         }
@@ -126,7 +126,7 @@ internal class DriveChunkUploader(private val auth: DriveAuth) {
     private fun multipart(token: String, file: File, metadataJson: String): Reply {
         val boundary = "clawhark-phone-${System.nanoTime()}"
         val head = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadataJson\r\n" +
-            "--$boundary\r\nContent-Type: ${ChunkNaming.MIME_TYPE}\r\n\r\n").toByteArray(Charsets.UTF_8)
+            "--$boundary\r\nContent-Type: ${UploadPolicy.mimeTypeFor(file.name)}\r\n\r\n").toByteArray(Charsets.UTF_8)
         val tail = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
         val url = "$UPLOAD_API/files?uploadType=multipart&fields=${enc("id,size,md5Checksum")}"
         val conn = URL(url).openConnection() as HttpURLConnection

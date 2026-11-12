@@ -10,6 +10,7 @@ import ai.etti.clawhark.companion.data.DriveOverview
 import ai.etti.clawhark.companion.data.WatchClient
 import ai.etti.clawhark.companion.data.WatchPresence
 import ai.etti.clawhark.companion.recorder.upload.RecorderUploads
+import ai.etti.clawhark.companion.relay.RelayWorker
 import ai.etti.clawhark.link.WatchReply
 import ai.etti.clawhark.link.WatchRequest
 import ai.etti.clawhark.link.WatchSnapshot
@@ -191,11 +192,31 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                     watch.request(presence.nodeId, WatchRequest.GetStatus)
                 }
                 applyReply(reply)
+                adoptWatchDriveLinkIfNeeded(presence.nodeId, reply)
             }
         }
     }
 
     private var lastDriveLogged: String? = null
+
+    /**
+     * The watch is linked to Drive but this phone is not: borrow the watch's link so the
+     * phone can do the watch's uploading. Same app, same signing key, the user's own paired
+     * devices, over the encrypted Data Layer. The credentials are never logged.
+     */
+    private suspend fun adoptWatchDriveLinkIfNeeded(nodeId: String, reply: WatchReply?) {
+        if (auth.isLinked || reply?.snapshot?.driveLinked != true) return
+        val shared = watch.request(nodeId, WatchRequest.ShareDrive)?.drive
+        if (shared == null) {
+            PhoneLog.w(TAG, "watch is linked to Drive but did not share its link")
+            return
+        }
+        auth.adoptFromWatch(shared.refreshToken, shared.clientId, shared.clientSecret)
+        PhoneLog.i(TAG, "adopted the watch's Drive link so this phone can upload for it")
+        _state.update { it.copy(drive = it.drive.copy(phoneLinked = true)) }
+        RecorderUploads.kick(getApplication())
+        RelayWorker.kick(getApplication())
+    }
 
     private suspend fun refreshDrive() {
         val overview = drive.overview()
@@ -444,8 +465,10 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun finishDriveLink() {
         val token = auth.refreshToken ?: return
-        // Phone recordings made before Drive was linked can go up now.
+        // Phone recordings made before Drive was linked can go up now, and so can anything
+        // the watch has already handed over.
         RecorderUploads.kick(getApplication())
+        RelayWorker.kick(getApplication())
         prefs.driveHandoffPending = true
         val nodeId = _state.value.watch.nodeId
         val reply = nodeId?.let { watch.request(it, linkDriveRequest(token)) }
