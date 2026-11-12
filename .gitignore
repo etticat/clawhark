@@ -1,4 +1,5 @@
 .gradle/
+.tmp/
 app/build/
 build/
 local.properties
@@ -6,8 +7,41 @@ local.properties
 .idea/
 logs/
 *.apk
+app/libs/*.aar
 
-# Release keystore
-keystore/
+# Local secrets
 app/src/main/assets/oauth_config.json
 keystore.properties
+keystore/
+*.aab
+
+# fastlane
+fastlane/play-service-account.json
+fastlane/report.xml
+fastlane/README.md
+vendor/bundle/
+.bundle/
+
+# Python/editor-generated files
+__pycache__/
+*.py[cod]
+
+# Private field evidence and captured user data
+recordings/
+evidence/
+adb-bundles/
+watch-pull-*/
+clawhark-*-evidence/
+*.jsonl
+*.wav
+*.m4a
+*.aac
+*.mp3
+*.ogg
+*.flac
+*.sqlite
+*.sqlite3
+*.db
+
+# Kotlin compiler session data
+.kotlin/

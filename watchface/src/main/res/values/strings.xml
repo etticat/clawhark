@@ -1,0 +1,7 @@
+<resources>
+    <string name="watch_face_name">ClawHark</string>
+    <string name="clawhark_heart_rate_slot">ClawHark heart rate</string>
+    <string name="clawhark_stress_slot">ClawHark average stress</string>
+    <string name="clawhark_background_slot">ClawHark background</string>
+    <string name="clawhark_status_slot">ClawHark status</string>
+</resources>

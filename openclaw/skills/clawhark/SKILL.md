@@ -14,7 +14,7 @@ metadata:
 
 # ClawHark
 
-ClawHark is an open-source always-on audio recorder for Wear OS watches. This skill manages the server-side pipeline: pulling recordings from Google Drive, transcribing them, and extracting action items.
+ClawHark is an open-source always-on recorder and watch-intelligence surface for Wear OS. This skill manages the Mac/agent-side pipeline: pulling recordings from Google Drive, transcribing them, and extracting action items.
 
 ## When to Use
 
@@ -45,14 +45,14 @@ brew install ffmpeg
 
 ### 2. Create credentials file
 
-After completing OAuth on the watch, get a refresh token and create:
+Create Mac-side Drive credentials for the same Google account linked on the watch. Do not extract the watch token; the watch token is stored in encrypted preferences.
 
 ```bash
 mkdir -p ~/.clawhark
 cat > ~/.clawhark/credentials.json << 'EOF'
 {
   "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
-  "client_secret": "YOUR_CLIENT_SECRET",
+  "client_secret": "",
   "refresh_token": "YOUR_REFRESH_TOKEN"
 }
 EOF
@@ -84,11 +84,12 @@ git clone https://github.com/etticat/clawhark.git ~/.clawhark/repo
 ~/.clawhark/repo/scripts/pull.sh
 ```
 
-Downloads all recordings from the ClawHark folder in Google Drive, organises by date, and deletes from Drive after download.
+Downloads root audio files from the ClawHark folder in Google Drive, organizes them by date, and leaves Drive files in place by default. For full field bundles, health JSONL, investigation logs, Agent Face payloads, and ADB fallback, run `watch_pull.sh` from the repo root.
 
 **Environment variables:**
 - `CLAWHARK_CREDENTIALS` — path to credentials JSON (default: `~/.clawhark/credentials.json`)
 - `CLAWHARK_OUTPUT` — recordings output directory (default: `~/.clawhark/recordings`)
+- `CLAWHARK_DELETE_AFTER_DOWNLOAD` — set to `true` to delete verified audio files from Drive after download
 
 ### Transcribe a day
 
@@ -116,7 +117,7 @@ python3 ~/.clawhark/repo/scripts/transcribe.py 2026-02-28 --provider gemini
 for dir in ~/.clawhark/recordings/20*/; do
   date=$(basename "$dir")
   transcript=~/.clawhark/transcripts/${date}-diarized.md
-  chunks=$(ls "$dir"chunk_*.wav 2>/dev/null | wc -l)
+  chunks=$(find "$dir" -maxdepth 1 -type f \( -name 'chunk_*.m4a' -o -name 'chunk_*.wav' -o -name 'chunk_*.aac' \) | wc -l)
   if [ "$chunks" -gt 0 ] && [ ! -f "$transcript" ]; then
     echo "NEEDS_TRANSCRIPTION: $date ($chunks chunks)"
   fi
@@ -149,7 +150,7 @@ Pull new watch recordings and check for un-transcribed dates:
 for dir in ~/.clawhark/recordings/20*/; do
   date=$(basename "$dir")
   transcript=~/.clawhark/transcripts/${date}-diarized.md
-  chunks=$(ls "$dir"chunk_*.wav 2>/dev/null | wc -l)
+  chunks=$(find "$dir" -maxdepth 1 -type f \( -name 'chunk_*.m4a' -o -name 'chunk_*.wav' -o -name 'chunk_*.aac' \) | wc -l)
   if [ "$chunks" -gt 0 ] && [ ! -f "$transcript" ]; then
     echo "NEEDS_TRANSCRIPTION: $date ($chunks chunks)"
   fi
@@ -182,10 +183,10 @@ Create tasks for anything actionable and alert the user with a summary.
 
 | Problem | Fix |
 |---------|-----|
-| `pull.sh` fails with auth error | Refresh token expired — re-auth on the watch |
+| `pull.sh` fails with auth error | Refresh or recreate the Mac-side Drive credentials |
 | No recordings appearing | Check watch WiFi, ensure ClawHark is running |
 | Whisper not found | `pip install openai-whisper` |
-| Empty transcripts | VAD threshold may be too high — check watch app settings |
+| Empty transcripts | Confirm the downloaded audio plays, then check Whisper and provider API errors |
 | Diarization fails | Check API key is set: `echo $ASSEMBLYAI_API_KEY` |
 
 ## Links

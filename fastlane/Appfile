@@ -1,0 +1,9 @@
+# Google Play Developer API service-account JSON key (gitignored).
+# Create it in your Google Cloud release project, grant it the
+# "Service Account User" role, then link it in Play Console → Users and permissions
+# with "Release to testing tracks" (and "Release to production" if you publish directly).
+json_key_file(ENV["SUPPLY_JSON_KEY_FILE"] || "fastlane/play-service-account.json")
+
+# Main watch app. The watch face (ai.etti.clawhark.face) is a separate Play listing —
+# use the :watchface lane / WATCHFACE_PACKAGE override for it.
+package_name("ai.etti.clawhark")

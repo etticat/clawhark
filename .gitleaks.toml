@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "ClawHark feedback and sensor field names are identifiers, not credentials"
+regexTarget = "match"
+regexes = [
+  '''(?i)(feedback_key|feedbackKey|priorityFeedbackKey|sensor_key)\s*["']?\s*[:=]''',
+]

@@ -1,0 +1,96 @@
+# ClawHark release automation.
+#
+# Prereqs (one-time):
+#   1. bundle install                              # installs fastlane
+#   2. Create keystore.properties (see keystore.properties.example) pointing at your
+#      Play upload keystore so :app:bundleRelease produces a SIGNED .aab.
+#   3. Put the Play Developer API service-account JSON at fastlane/play-service-account.json
+#      (or set SUPPLY_JSON_KEY_FILE), and link it in Play Console.
+#
+# Usage:
+#   bundle exec fastlane internal       # build signed AAB + upload to Internal testing
+#   bundle exec fastlane production     # build signed AAB + promote to Production (review)
+#   bundle exec fastlane internal_with_phone  # watch + phone companion AABs in one Internal release
+#   bundle exec fastlane validate       # build + dry-run upload (no changes pushed)
+
+default_platform(:android)
+
+APP_AAB = "app/build/outputs/bundle/release/app-release.aab".freeze
+# Phone companion. Same package and upload key as the watch app, its own versionCode range.
+MOBILE_AAB = "mobile/build/outputs/bundle/release/mobile-release.aab".freeze
+
+platform :android do
+  desc "Assemble the signed release App Bundle via Gradle"
+  lane :bundle_app do
+    gradle(task: "clean")
+    gradle(task: ":app:bundleRelease")
+    UI.user_error!("Release AAB not found at #{APP_AAB} — check signing config / keystore.properties") unless File.exist?(APP_AAB)
+    UI.success("Built #{APP_AAB}")
+  end
+
+  desc "Upload to the Internal testing track"
+  lane :internal do
+    bundle_app
+    upload_to_play_store(
+      track: "internal",
+      aab: APP_AAB,
+      release_status: "draft",
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Promote to Production (creates a release pending Google review)"
+  lane :production do
+    bundle_app
+    upload_to_play_store(
+      track: "production",
+      aab: APP_AAB,
+      release_status: "draft",
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Assemble the signed phone companion App Bundle via Gradle"
+  lane :bundle_mobile do
+    gradle(task: ":mobile:bundleRelease")
+    UI.user_error!("Release AAB not found at #{MOBILE_AAB} — check signing config / keystore.properties") unless File.exist?(MOBILE_AAB)
+    UI.success("Built #{MOBILE_AAB}")
+  end
+
+  desc "Upload watch + phone companion together to the Internal testing track"
+  lane :internal_with_phone do
+    # One release must carry BOTH bundles: a release that contains only the phone AAB
+    # would deactivate the watch build on this track (and vice versa).
+    bundle_app
+    bundle_mobile
+    upload_to_play_store(
+      track: "internal",
+      aab_paths: [APP_AAB, MOBILE_AAB],
+      release_status: "draft",
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Dry run — build + validate the upload without pushing anything"
+  lane :validate do
+    bundle_app
+    upload_to_play_store(
+      track: "internal",
+      aab: APP_AAB,
+      validate_only: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end

@@ -15,3 +15,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "ClawHark"
 include(":app")
+include(":watchface")
+include(":link")
+include(":mobile")

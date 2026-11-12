@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon.png" width="120" height="120" alt="ClawHark logo" />
+  <img src="icon.png" width="112" height="112" alt="ClawHark logo" />
 </p>
 
 <h1 align="center">ClawHark</h1>
@@ -12,176 +12,107 @@
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=ai.etti.clawhark"><img src="https://img.shields.io/badge/Google%20Play-Download-red.svg?logo=google-play" alt="Google Play" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-red.svg" alt="MIT License" /></a>
-  <a href="https://developer.android.com/wear"><img src="https://img.shields.io/badge/platform-Wear%20OS%204%2B-green.svg" alt="Wear OS" /></a>
-  <a href="https://github.com/etticat/clawhark/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue.svg" alt="Version" /></a>
+  <a href="https://developer.android.com/wear"><img src="https://img.shields.io/badge/platform-Wear%20OS%204%2B-green.svg" alt="Wear OS 4+" /></a>
+  <img src="https://img.shields.io/badge/version-1.3.0-blue.svg" alt="Version 1.3.0" />
+</p>
+
+<p align="center">
+  <img src="docs/images/phone-watch.png" width="240" alt="Phone app showing the watch recording" />
+  <img src="docs/images/phone-record.png" width="240" alt="Phone recorder" />
+  <img src="docs/images/phone-agent.png" width="240" alt="Agent hand-off prompt" />
 </p>
 
 ---
 
-Like [Omi](https://omi.me), [Limitless](https://limitless.ai), or [Bee](https://bee.computer) — but running on hardware you already own.
+Like [Omi](https://omi.me), [Limitless](https://limitless.ai), or [Bee](https://bee.computer), but open source and running on hardware you already own.
 
-ClawHark records your day in the background, filters out silence, uploads to your Google Drive, and feeds into any AI transcription pipeline. Pair it with [OpenClaw](https://github.com/openclaw/openclaw) for a fully automated wearable AI setup.
+ClawHark records your day in the background, uploads to your own Google Drive, and hands the result to the AI agent you already use. No backend, no account, no analytics.
 
-## ✨ Features
+## 🔄 How it works
 
-| Feature | Details |
-|---------|---------|
-| 🎙️ **Always-on recording** | Foreground service with wake lock — survives screen off and reboots |
-| 🔇 **Voice Activity Detection** | Only saves audio when someone is speaking — saves battery and storage |
-| ☁️ **Auto Google Drive upload** | 5-min WAV chunks upload over WiFi, auto-deleted after |
-| 🔄 **Boot persistence** | Recording resumes automatically after watch restart |
-| 🎯 **One-button UI** | Tap to start, tap twice to stop. That's it. |
-| 📱 **No companion app** | Fully standalone on the watch |
-| 🔒 **Privacy first** | `drive.file` scope — can only see its own files. No analytics, no tracking |
-
-## 🔄 How It Works
-
-> **Watch** → records 24/7 with VAD → **Google Drive** → auto-uploads 5-min chunks → **Your computer** → pulls, transcribes, feeds to AI
-
-1. **Record** — Watch captures audio continuously, Voice Activity Detection filters silence
-2. **Upload** — Chunks upload to a `ClawHark/` folder in your Google Drive
-3. **Pull** — A script on your computer downloads and organizes by date
-4. **Transcribe** — Whisper + AssemblyAI produce speaker-diarized transcripts
-5. **Act** — Your AI assistant reads the transcripts and extracts action items
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Wear OS 4+ watch (tested on Pixel Watch 3)
-- [Google Cloud project](https://console.cloud.google.com/) with Drive API enabled
-- JDK 17 + Android SDK
-- [ADB](https://developer.android.com/tools/adb) for watch installation
-
-### 1. Set up OAuth
-
-Create an OAuth 2.0 client in [Google Cloud Console](https://console.cloud.google.com/apis/credentials):
-
-- **Type:** TVs and Limited Input devices
-- **Scope:** `drive.file`
-
-Copy `oauth_config.json.example` → `app/src/main/assets/oauth_config.json` and fill in your credentials:
-
-```json
-{
-  "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
-  "client_secret": "YOUR_CLIENT_SECRET"
-}
+```
+  your watch  ──────────►  your Google Drive  ◄──────────  your agent
+  records all day           ClawHark/ folder               pulls, transcribes,
+  (phone as fallback)       audio + health data            writes the watch face
 ```
 
-### 2. Build
+There is no ClawHark server, account, or API. The watch uploads straight to a `ClawHark/` folder in your own Drive using Google's narrowest Drive permission (`drive.file`: the app can only see files it created). Your agent reads that folder from your computer. Nothing passes through us, and there is no analytics or tracking in any of the apps.
 
-```bash
-git clone https://github.com/etticat/clawhark.git
-cd clawhark
-./gradlew assembleDebug
-```
+## 📦 What's in the box
 
-### 3. Install on watch
+| Piece | What it does |
+| --- | --- |
+| **Watch app** (`app/`) | Continuous 16 kHz recording in 30-minute AAC chunks, Drive upload with retry, optional heart rate / HRV / stress / movement sensing, status complications. Standalone: it never needs the phone. |
+| **Watch face** (`watchface/`) | Watch Face Format face that shows time, live heart rate, and a centre block your agent can write to. |
+| **Phone companion** (`mobile/`) | Setup tool: finds the watch, connects Drive, changes watch settings, and generates the prompt you hand to your agent. Also a fallback recorder for when the watch is unavailable. |
+| **Agent tools** (`scripts/`, `openclaw/`, `docs/AGENT_SETUP.md`) | Everything an agent needs to get its own Drive access, pull and transcribe recordings, read health data, and publish to the watch face. |
 
-```bash
-# Enable wireless debugging on watch:
-# Settings → Developer Options → Wireless debugging
+## 🤖 Agent-first
 
-adb connect <watch-ip>:<port>
-adb install app/build/outputs/apk/debug/app-debug.apk
-```
+ClawHark has no assistant of its own. It gives yours ears.
 
-### 4. Start recording
+The phone app produces one prompt. Paste it into OpenClaw, Hermes, Claude Code, Codex, Grok, Muse, or anything else that can run commands on your computer. The agent clones this repository, follows [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md), asks you to approve a short Google code, and takes it from there:
 
-Open **ClawHark** on your watch → **Link** your Google Drive → tap **Start**. Done.
+- **Recordings**: pulls new audio from Drive on a schedule.
+- **Transcripts**: local speech detection, then speaker-labelled transcripts with a provider you choose.
+- **Watch face**: publishes reminders and context to the watch through one JSON file in Drive.
+- **Health and status**: reads heart rate, HRV, stress, movement, battery, and recorder status.
 
-## 🤖 Using with OpenClaw
-
-[OpenClaw](https://github.com/openclaw/openclaw) turns ClawHark into a fully automated AI wearable pipeline. See the **[full OpenClaw setup guide](openclaw/)** for detailed instructions, or get started quickly:
-
-### Install the skill
-
-```bash
-cp -r openclaw/skills/clawhark ~/.openclaw/skills/
-```
-
-### Add a pull cron
-
-```bash
-openclaw cron create \
-  --name "ClawHark Pull" \
-  --cron "*/30 8-23 * * *" \
-  --message "Run scripts/pull.sh from the ClawHark repo to sync watch recordings"
-```
-
-### The full loop
+The full loop, once your agent is set up:
 
 ```
 Meeting happens → watch records it
   → Drive upload (automatic)
-  → OpenClaw pulls + transcribes (cron)
-  → AI extracts: "You told Sarah you'd send the proposal by Friday"
-  → Task created → Telegram notification
+  → your agent pulls + transcribes (on a schedule)
+  → it notices: "You told Sarah you'd send the proposal by Friday"
+  → a reminder appears on your watch face
 ```
 
-See [openclaw/README.md](openclaw/README.md) for the complete integration guide including transcription setup, heartbeat automation, and action extraction.
+Using [OpenClaw](https://github.com/openclaw/openclaw)? There is a ready-made skill in [openclaw/](openclaw/).
 
-## 🔧 Debugging
+## 🚀 Build it
+
+You need JDK 17, the Android SDK (platforms 34 and 35), and your own Google OAuth client. ClawHark ships no credentials.
+
+**1. Create a Google OAuth client.** In a Google Cloud project with the Drive API enabled, create an OAuth client of type *TVs and Limited Input devices*.
+
+**2. Add it to the build.**
 
 ```bash
-# View logs
-adb shell "run-as ai.etti.clawhark cat files/logs/clawhark.log" | tail -50
-
-# Live logcat
-adb logcat -s "CH.Service" "CH.Drive" "CH.Auth"
-
-# Check recordings on watch
-adb shell "run-as ai.etti.clawhark ls -la files/recordings/"
+cp app/src/main/assets/oauth_config.json.example app/src/main/assets/oauth_config.json
+# fill in client_id (and client_secret if Google issued one); the file is gitignored
 ```
 
-<details>
-<summary><strong>Common issues</strong></summary>
+**3. Build and test.**
 
-| Problem | Cause | Fix |
-|---------|-------|-----|
-| All chunks silent | VAD threshold too high | Lower `VAD_THRESHOLD` in `RecordingService.kt` |
-| Upload failures | WiFi dropped | Check watch WiFi settings, disable battery saver |
-| `ERROR_DEAD_OBJECT` | Phone call took the mic | Auto-recovers after call ends |
-| Service killed | Memory pressure | Disable battery optimization for ClawHark |
-| No recordings after reboot | Boot receiver | Launch the app manually once |
-
-</details>
-
-## 📁 Project Structure
-
-```
-clawhark/
-├── app/src/main/
-│   ├── assets/
-│   │   └── oauth_config.json.example    # OAuth credentials template
-│   ├── java/.../
-│   │   ├── AppLog.kt                    # Persistent file logger
-│   │   ├── AuthManager.kt              # Device code OAuth2 flow
-│   │   ├── DriveUploader.kt            # Google Drive upload
-│   │   ├── MainActivity.kt             # One-button UI
-│   │   └── RecordingService.kt         # Audio capture, VAD, chunking
-│   └── res/                             # Icons, layouts, colors
-├── openclaw/
-│   ├── skills/clawhark/SKILL.md         # OpenClaw skill definition
-│   └── README.md                        # OpenClaw integration guide
-├── scripts/
-│   ├── pull.sh                          # Pull recordings from Google Drive
-│   └── transcribe.py                    # 4-phase transcription pipeline
-├── store-listing/                       # Play Store assets
-├── icon.png                             # App icon (source)
-├── PRIVACY.md                           # Privacy policy
-├── LICENSE                              # MIT
-└── README.md
+```bash
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew testDebugUnitTest assembleDebug
 ```
 
-## 🔐 Privacy & Security
+| Output | Install on |
+| --- | --- |
+| `app/build/outputs/apk/debug/app-debug.apk` | watch |
+| `watchface/build/outputs/apk/debug/watchface-debug.apk` | watch |
+| `mobile/build/outputs/apk/debug/mobile-debug.apk` | phone |
 
-- **No servers** — audio goes watch → your Drive → your computer
-- **No analytics** — zero tracking, zero telemetry
-- **Scoped OAuth** — `drive.file` means the app can only access files it created
-- **Auto-delete chain** — watch deletes after upload, Drive deletes after pull
-- **Open source** — read every line of code yourself
+The phone and watch apps share one application ID and only talk to each other when signed with the same key, so install builds from the same machine on both.
+
+Optional extras:
+
+- **Normal Google sign-in on the phone.** By default the phone links Drive with the same device-code page as the watch. Adding a *Web application* client (`web_client_id`, `web_client_secret` in `oauth_config.json`) plus an *Android* client for package `ai.etti.clawhark` and your signing certificate switches the phone to Android's account picker. This path is implemented but has not yet been exercised end to end.
+- **Samsung sensor data.** Raw inter-beat intervals on Galaxy watches need Samsung's Health Sensor SDK, which is not redistributable. See [app/libs/README.md](app/libs/README.md).
+
+## 🧭 Status and limits
+
+ClawHark is a working personal project being opened up, not a finished product. Be aware:
+
+- **Tested hardware.** Day-to-day use is on a Pixel Watch 3 and a Pixel 9. Other Wear OS watches should work; [docs/SUPPORTED_DEVICES.md](docs/SUPPORTED_DEVICES.md) has the detail.
+- **Phone calls are not recorded.** Android does not let ordinary apps capture call audio. The phone recorder pauses when a call silences the microphone, says so in a persistent notification, and resumes by itself afterwards.
+- **Recording other people has legal consequences.** Many places require the consent of everyone in a conversation. That is your responsibility.
+- **Health signals are wellness estimates,** not medical measurements.
+- **Battery.** Always-on recording costs battery; the watch app is tuned for a 16-hour day on a Pixel Watch 3.
 
 ## 🤔 Why not Omi / Limitless / Bee?
 
@@ -190,21 +121,40 @@ clawhark/
 | **Hardware** | Watch you already own | Extra device ($99-299) |
 | **Subscription** | Free forever | $10-24/mo |
 | **Data** | Your Drive, your computer | Their cloud |
-| **Transcription** | Your choice (Whisper, AssemblyAI, etc.) | Their pipeline |
+| **Transcription** | Your choice (Whisper, AssemblyAI, Gemini, ...) | Their pipeline |
 | **Customizable** | Fully open source | Closed |
-| **AI integration** | Any (OpenClaw, ChatGPT, Claude...) | Their app only |
+| **AI integration** | Any agent you run | Their app only |
+
+## 🔐 Privacy
+
+- No ClawHark servers, accounts, analytics, ads, or tracking.
+- Audio and health data go from your devices to your Google Drive over HTTPS, and nowhere else.
+- Tokens are stored in encrypted preferences on the device.
+- Your agent gets its own, separately revocable access to the same folder.
+
+Full policy: [PRIVACY.md](PRIVACY.md). Security reports: [SECURITY.md](SECURITY.md).
+
+## 📚 Documentation
+
+| | |
+| --- | --- |
+| [Agent setup](docs/AGENT_SETUP.md) | What an agent does after you paste the prompt |
+| [Watch face payloads](docs/DYNAMIC_WATCHFACE.md) | The `agent_face.json` contract and how the watch arbitrates content |
+| [Supported devices](docs/SUPPORTED_DEVICES.md) | Watches, sensors, and what each can and cannot expose |
+| [Watch app reference](docs/WATCH_APP_REFERENCE.md) | Features, install over adb, debugging, permissions |
+| [All docs](docs/README.md) | Index, including the maintainer field-verification toolkit |
 
 ## 🤝 Contributing
 
-PRs welcome. The app is intentionally simple — a few hundred lines of Kotlin.
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); it covers the build, the test gates, and what needs checking on a real watch.
 
-**Good first contributions:**
-- Support for more watches (Galaxy Watch, TicWatch)
-- Alternative upload backends (S3, WebDAV, local WiFi)
-- On-device transcription (Whisper on Wear OS)
-- Better VAD algorithms
-- Companion phone app for easier setup
+Good first contributions:
+
+- Verifying and documenting more watches (Galaxy Watch, TicWatch, Xiaomi, OnePlus)
+- Alternative upload targets alongside Drive (S3, WebDAV, a machine on your own network)
+- On-device transcription
+- Translations of the phone app
 
 ## 📄 License
 
-[MIT](LICENSE) — do whatever you want with it.
+[MIT](LICENSE). Do whatever you want with it.

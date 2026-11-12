@@ -1,0 +1,65 @@
+package ai.etti.clawhark
+
+import android.content.Context
+
+/**
+ * User-configurable recorder settings, persisted in plain SharedPreferences.
+ *
+ * Capture parameters that the battery/health contract depends on (sample rate,
+ * chunk length, bitrate, upload cadence) are intentionally NOT exposed here so the
+ * 16-hour mic-always-on profile stays verifiable. Only safe, user-meaningful
+ * options live here.
+ */
+object RecorderSettings {
+    private const val PREFS = "recorder_settings"
+    private const val KEY_RECORDER_ENABLED = "recorder_enabled"
+    private const val KEY_UPLOAD_WIFI_ONLY = "upload_wifi_only"
+    private const val KEY_DISCLOSURE_ACCEPTED = "disclosure_accepted"
+    private const val KEY_HEALTH_MONITORING_ENABLED = "health_monitoring_enabled"
+
+    const val DEFAULT_RECORDER_ENABLED = true
+
+    // Default OFF preserves the existing "upload over any network" behaviour for
+    // already-installed users; the toggle lets data/battery-conscious users opt in.
+    const val DEFAULT_UPLOAD_WIFI_ONLY = false
+
+    // Heart rate, HRV, stress and movement sensing. Turning it off leaves the
+    // microphone untouched; it only stops the non-mic health sensors to save battery.
+    const val DEFAULT_HEALTH_MONITORING_ENABLED = true
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isRecorderEnabled(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_RECORDER_ENABLED, DEFAULT_RECORDER_ENABLED)
+    }
+
+    fun setRecorderEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_RECORDER_ENABLED, enabled).apply()
+    }
+
+    fun isUploadWifiOnly(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_UPLOAD_WIFI_ONLY, DEFAULT_UPLOAD_WIFI_ONLY)
+    }
+
+    fun setUploadWifiOnly(context: Context, wifiOnly: Boolean) {
+        prefs(context).edit().putBoolean(KEY_UPLOAD_WIFI_ONLY, wifiOnly).apply()
+    }
+
+    fun isHealthMonitoringEnabled(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_HEALTH_MONITORING_ENABLED, DEFAULT_HEALTH_MONITORING_ENABLED)
+    }
+
+    fun setHealthMonitoringEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HEALTH_MONITORING_ENABLED, enabled).apply()
+    }
+
+    /** True once the user has accepted the prominent mic/health recording disclosure. */
+    fun isDisclosureAccepted(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_DISCLOSURE_ACCEPTED, false)
+    }
+
+    fun setDisclosureAccepted(context: Context, accepted: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DISCLOSURE_ACCEPTED, accepted).apply()
+    }
+}

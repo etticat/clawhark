@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in ClawHark is not working as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste tokens, recordings, health data, account emails, or diagnostic bundles here.
+        For security problems, use the private advisory form instead (see SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Watch app
+        - Watch face
+        - Phone companion
+        - Phone recorder
+        - Agent tools / scripts
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Devices and OS versions
+      description: For example "Pixel Watch 3, Wear OS 5; Pixel 9, Android 15"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ClawHark version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: A few lines with anything private removed. Not a whole bundle.
+      render: text

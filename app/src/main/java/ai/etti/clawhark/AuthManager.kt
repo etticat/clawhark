@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,34 +15,19 @@ import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
- * Manages Google OAuth2 via the Device Authorization Grant (RFC 8628).
+ * Manages Google OAuth2 via the Device Authorization Grant.
  *
- * First-time flow:
- *   1. Call requestDeviceCode() — returns a user code + verification URL
- *   2. User visits the URL on their phone/computer and enters the code
- *   3. Call pollForAuthorization(deviceCode) repeatedly until success
- *   4. Refresh token is stored in EncryptedSharedPreferences for future use
- *
- * Subsequent launches:
- *   - Call getAccessToken() — refreshes automatically using stored refresh token
- *
- * Setup: Create an OAuth 2.0 client in Google Cloud Console:
- *   - Application type: "TVs and Limited Input devices"
- *   - No client_secret needed for this type
- *   - Enable the Google Drive API for the project
- *   - Set CLIENT_ID below to your client ID
+ * OAuth client details are loaded from assets/oauth_config.json. Refresh and
+ * access tokens are stored in EncryptedSharedPreferences, not in source code.
  */
 object AuthManager {
     private const val TAG = "Auth"
 
-    // OAuth credentials loaded from assets/oauth_config.json at runtime.
-    // See oauth_config.json.example for the format.
-    // Create your own at: https://console.cloud.google.com/apis/credentials
-    // Application type: "TVs and Limited Input devices"
-    private var CLIENT_ID = ""
-    private var CLIENT_SECRET = ""
+    private var clientId = ""
+    private var clientSecret = ""
 
     private const val SCOPE = "https://www.googleapis.com/auth/drive.file"
     private const val CONNECT_TIMEOUT = 30_000
@@ -50,112 +36,126 @@ object AuthManager {
     private const val PREF_REFRESH_TOKEN = "refresh_token"
     private const val PREF_ACCESS_TOKEN = "access_token"
     private const val PREF_TOKEN_EXPIRY = "token_expiry"
+    private const val PREF_TOKEN_CLIENT_ID = "token_client_id"
+    private const val PREF_TOKEN_CLIENT_SECRET = "token_client_secret"
 
     private const val ENCRYPTED_PREFS_FILE = "clawhark_auth_enc"
     private const val OLD_PREFS_FILE = "clawhark_auth"
 
-    private var prefs: SharedPreferences? = null
+    @Volatile private var prefs: SharedPreferences? = null
+    @Volatile private var refreshCount = 0
     private val tokenMutex = Mutex()
+    private val revokeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun init(context: Context) {
         if (prefs != null) return
         val appContext = context.applicationContext
 
-        // Load OAuth config from assets
         try {
             val json = appContext.assets.open("oauth_config.json").bufferedReader().readText()
             val config = JSONObject(json)
-            CLIENT_ID = config.getString("client_id")
-            CLIENT_SECRET = config.optString("client_secret", "")
-            AppLog.i(TAG, "OAuth config loaded (client_id ends ...${CLIENT_ID.takeLast(12)})")
+            clientId = config.getString("client_id")
+            clientSecret = config.optString("client_secret", "")
+            AppLog.i(TAG, "OAuth config loaded (client_id ends ...${clientId.takeLast(12)})")
         } catch (e: Exception) {
-            AppLog.e(TAG, "Failed to load oauth_config.json from assets — auth will fail", e)
-        }
-        try {
-            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-            prefs = EncryptedSharedPreferences.create(
-                ENCRYPTED_PREFS_FILE,
-                masterKeyAlias,
-                appContext,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            // Keystore or encrypted prefs corrupted — delete and recreate.
-            // User will need to re-authenticate, but app won't crash-loop.
-            AppLog.e(TAG, "EncryptedSharedPreferences corrupted — resetting", e)
-            try { appContext.deleteSharedPreferences(ENCRYPTED_PREFS_FILE) } catch (_: Exception) {}
-            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-            prefs = EncryptedSharedPreferences.create(
-                ENCRYPTED_PREFS_FILE,
-                masterKeyAlias,
-                appContext,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            AppLog.e(TAG, "Failed to load oauth_config.json from assets; Drive auth will require that file", e)
         }
 
-        // Migrate from old unencrypted prefs if they exist
+        prefs = createEncryptedPrefs(appContext)
         migrateFromPlainPrefs(appContext)
     }
 
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
+        return try {
+            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+            EncryptedSharedPreferences.create(
+                ENCRYPTED_PREFS_FILE,
+                masterKeyAlias,
+                context,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (e: Exception) {
+            AppLog.e(TAG, "EncryptedSharedPreferences unavailable or corrupted; resetting auth storage", e)
+            try {
+                context.deleteSharedPreferences(ENCRYPTED_PREFS_FILE)
+            } catch (_: Exception) {
+            }
+            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+            EncryptedSharedPreferences.create(
+                ENCRYPTED_PREFS_FILE,
+                masterKeyAlias,
+                context,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }
+    }
+
     private fun requirePrefs(): SharedPreferences =
-        prefs ?: throw IllegalStateException("AuthManager.init() not called")
+        prefs ?: throw IllegalStateException("AuthManager.init(context) not called")
 
     private fun migrateFromPlainPrefs(context: Context) {
         val oldPrefs = context.getSharedPreferences(OLD_PREFS_FILE, Context.MODE_PRIVATE)
         val oldRefreshToken = oldPrefs.getString(PREF_REFRESH_TOKEN, null) ?: return
-
-        // Only migrate if encrypted prefs don't already have a refresh token
         if (requirePrefs().getString(PREF_REFRESH_TOKEN, null) != null) {
-            // Already migrated — clear old prefs
             oldPrefs.edit().clear().apply()
             return
         }
 
-        AppLog.i(TAG, "Migrating tokens to encrypted storage")
+        AppLog.i(TAG, "Migrating OAuth tokens to encrypted storage")
         requirePrefs().edit()
             .putString(PREF_REFRESH_TOKEN, oldRefreshToken)
             .putString(PREF_ACCESS_TOKEN, oldPrefs.getString(PREF_ACCESS_TOKEN, null))
             .putLong(PREF_TOKEN_EXPIRY, oldPrefs.getLong(PREF_TOKEN_EXPIRY, 0))
             .apply()
-
-        // Clear old unencrypted prefs
         oldPrefs.edit().clear().apply()
-        AppLog.i(TAG, "Migration complete — old prefs cleared")
     }
 
     fun isAuthenticated(): Boolean {
         return requirePrefs().getString(PREF_REFRESH_TOKEN, null) != null
     }
 
-    fun clearAuth() {
-        val refreshToken = requirePrefs().getString(PREF_REFRESH_TOKEN, null)
-        requirePrefs().edit().clear().apply()
-        AppLog.i(TAG, "Auth cleared")
-
-        // Revoke refresh token at Google so it can't be reused if previously extracted
-        if (refreshToken != null) {
-            GlobalScope.launch(Dispatchers.IO) {
-                try {
-                    val conn = URL("https://oauth2.googleapis.com/revoke?token=$refreshToken")
-                        .openConnection() as HttpURLConnection
-                    conn.requestMethod = "POST"
-                    conn.connectTimeout = CONNECT_TIMEOUT
-                    conn.readTimeout = READ_TIMEOUT
-                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                    conn.outputStream.close()
-                    val code = conn.responseCode
-                    AppLog.i(TAG, "Token revocation HTTP $code")
-                    conn.disconnect()
-                } catch (e: Exception) {
-                    AppLog.w(TAG, "Token revocation failed (non-critical): ${e.message}")
+    /**
+     * Adopt a refresh token the user approved on the phone companion, delivered over the
+     * encrypted Wear Data Layer. Replaces any existing link without revoking it: Google
+     * revokes per grant, so revoking here would also kill the new token.
+     *
+     * A refresh token only works with the OAuth client that issued it. The phone's normal
+     * Google sign-in uses a different client of the same Google Cloud project than the
+     * watch's device-code client, so the phone sends that client along and it is kept
+     * (encrypted) next to the token. Same project means the same `drive.file` files.
+     */
+    fun adoptRefreshToken(refreshToken: String, tokenClientId: String? = null, tokenClientSecret: String? = null) {
+        require(refreshToken.isNotBlank()) { "refresh token must not be blank" }
+        requirePrefs().edit()
+            .putString(PREF_REFRESH_TOKEN, refreshToken)
+            .remove(PREF_ACCESS_TOKEN)
+            .putLong(PREF_TOKEN_EXPIRY, 0)
+            .apply {
+                if (tokenClientId.isNullOrBlank()) {
+                    remove(PREF_TOKEN_CLIENT_ID).remove(PREF_TOKEN_CLIENT_SECRET)
+                } else {
+                    putString(PREF_TOKEN_CLIENT_ID, tokenClientId)
+                    putString(PREF_TOKEN_CLIENT_SECRET, tokenClientSecret.orEmpty())
                 }
             }
+            .apply()
+        AppLog.i(TAG, "Drive refresh token adopted from phone companion")
+    }
+
+    /** The client that issued the stored refresh token: the phone's if it sent one, else ours. */
+    private fun refreshClient(): Pair<String, String> {
+        val id = requirePrefs().getString(PREF_TOKEN_CLIENT_ID, null)
+        return if (id.isNullOrBlank()) {
+            clientId to clientSecret
+        } else {
+            id to requirePrefs().getString(PREF_TOKEN_CLIENT_SECRET, "").orEmpty()
         }
     }
 
-    /** Invalidate cached access token (call on 401 from API) */
+    fun tokenRefreshCount(): Int = refreshCount
+
     fun invalidateAccessToken() {
         requirePrefs().edit()
             .remove(PREF_ACCESS_TOKEN)
@@ -164,7 +164,40 @@ object AuthManager {
         AppLog.d(TAG, "Access token cache invalidated")
     }
 
-    // ─── Device Code Flow ────────────────────────────────────────────────
+    fun invalidateAccessTokenIfInitialized() {
+        prefs?.edit()
+            ?.remove(PREF_ACCESS_TOKEN)
+            ?.putLong(PREF_TOKEN_EXPIRY, 0)
+            ?.apply()
+    }
+
+    fun clearAuth() {
+        val refreshToken = requirePrefs().getString(PREF_REFRESH_TOKEN, null)
+        requirePrefs().edit().clear().apply()
+        AppLog.i(TAG, "Drive auth cleared")
+
+        if (refreshToken != null) {
+            revokeScope.launch {
+                try {
+                    val conn = URL("https://oauth2.googleapis.com/revoke")
+                        .openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.doOutput = true
+                    conn.connectTimeout = CONNECT_TIMEOUT
+                    conn.readTimeout = READ_TIMEOUT
+                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    OutputStreamWriter(conn.outputStream).use {
+                        it.write(formBody("token" to refreshToken))
+                    }
+                    val code = conn.responseCode
+                    AppLog.i(TAG, "Token revocation HTTP $code")
+                    conn.disconnect()
+                } catch (e: Exception) {
+                    AppLog.w(TAG, "Token revocation failed: ${e.message}")
+                }
+            }
+        }
+    }
 
     data class DeviceCodeResponse(
         val deviceCode: String,
@@ -182,12 +215,19 @@ object AuthManager {
         data class Error(val message: String) : PollResult()
     }
 
-    /**
-     * Step 1: Request a device code from Google.
-     * Returns a DeviceCodeResponse with the user code to display on screen.
-     */
+    /** Watch-sized reason for the most recent failed [requestDeviceCode], or null after success. */
+    @Volatile
+    var lastDeviceCodeFailure: String? = null
+        private set
+
     suspend fun requestDeviceCode(): DeviceCodeResponse? = withContext(Dispatchers.IO) {
-        AppLog.i(TAG, "Requesting device code...")
+        lastDeviceCodeFailure = null
+        if (clientId.isBlank()) {
+            AppLog.e(TAG, "OAuth client_id missing; add app/src/main/assets/oauth_config.json")
+            lastDeviceCodeFailure = DriveLinkFailure.MISSING_CLIENT
+            return@withContext null
+        }
+
         var conn: HttpURLConnection? = null
         try {
             conn = URL("https://oauth2.googleapis.com/device/code").openConnection() as HttpURLConnection
@@ -196,14 +236,13 @@ object AuthManager {
             conn.connectTimeout = CONNECT_TIMEOUT
             conn.readTimeout = READ_TIMEOUT
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-
-            val body = "client_id=$CLIENT_ID&scope=$SCOPE"
-            OutputStreamWriter(conn.outputStream).use { it.write(body) }
+            OutputStreamWriter(conn.outputStream).use {
+                it.write(formBody("client_id" to clientId, "scope" to SCOPE))
+            }
 
             val code = conn.responseCode
             if (code == 200) {
-                val resp = conn.inputStream.bufferedReader().readText()
-                val json = JSONObject(resp)
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val result = DeviceCodeResponse(
                     deviceCode = json.getString("device_code"),
                     userCode = json.getString("user_code"),
@@ -211,24 +250,24 @@ object AuthManager {
                     expiresIn = json.getInt("expires_in"),
                     interval = json.getInt("interval")
                 )
-                AppLog.i(TAG, "Device code received: ${result.userCode} (expires in ${result.expiresIn}s)")
+                AppLog.i(TAG, "Device code received; expires in ${result.expiresIn}s")
                 return@withContext result
-            } else {
-                AppLog.e(TAG, "Device code request failed HTTP $code")
-                return@withContext null
             }
+
+            val errorBody = conn.errorStream?.bufferedReader()?.use { it.readText() }
+            val failure = DriveLinkFailure.fromDeviceCodeResponse(code, errorBody)
+            lastDeviceCodeFailure = failure
+            AppLog.e(TAG, "Device code request failed HTTP $code: ${failure.replace('\n', ' ')}")
+            null
         } catch (e: Exception) {
             AppLog.e(TAG, "Device code request error", e)
-            return@withContext null
+            lastDeviceCodeFailure = DriveLinkFailure.NETWORK
+            null
         } finally {
             conn?.disconnect()
         }
     }
 
-    /**
-     * Step 2: Poll Google's token endpoint to check if the user has authorized.
-     * Call this every `interval` seconds (from DeviceCodeResponse).
-     */
     suspend fun pollForAuthorization(deviceCode: String): PollResult = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
@@ -239,11 +278,13 @@ object AuthManager {
             conn.readTimeout = READ_TIMEOUT
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
 
-            var body = "client_id=$CLIENT_ID&device_code=$deviceCode&grant_type=urn:ietf:params:oauth:grant-type:device_code"
-            if (CLIENT_SECRET.isNotEmpty()) {
-                body += "&client_secret=$CLIENT_SECRET"
-            }
-            OutputStreamWriter(conn.outputStream).use { it.write(body) }
+            val fields = mutableListOf(
+                "client_id" to clientId,
+                "device_code" to deviceCode,
+                "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"
+            )
+            if (clientSecret.isNotEmpty()) fields += "client_secret" to clientSecret
+            OutputStreamWriter(conn.outputStream).use { it.write(formBody(*fields.toTypedArray())) }
 
             val code = conn.responseCode
             val resp = if (code in 200..299) {
@@ -257,69 +298,53 @@ object AuthManager {
                 val accessToken = json.getString("access_token")
                 val refreshToken = json.getString("refresh_token")
                 val expiresIn = json.getInt("expires_in")
-
                 requirePrefs().edit()
                     .putString(PREF_REFRESH_TOKEN, refreshToken)
                     .putString(PREF_ACCESS_TOKEN, accessToken)
                     .putLong(PREF_TOKEN_EXPIRY, System.currentTimeMillis() + expiresIn * 1000L)
+                    // This token came from the watch's own client; drop any phone-issued client.
+                    .remove(PREF_TOKEN_CLIENT_ID)
+                    .remove(PREF_TOKEN_CLIENT_SECRET)
                     .apply()
-
-                AppLog.i(TAG, "Authorization successful — tokens stored (encrypted)")
+                AppLog.i(TAG, "Authorization successful; tokens stored encrypted")
                 return@withContext PollResult.Success(accessToken)
             }
 
-            // Parse error
-            val json = try { JSONObject(resp) } catch (_: Exception) { null }
-            val error = json?.optString("error", "") ?: ""
+            val error = try {
+                JSONObject(resp).optString("error", "")
+            } catch (_: Exception) {
+                ""
+            }
 
-            return@withContext when (error) {
+            when (error) {
                 "authorization_pending" -> PollResult.Pending
                 "slow_down" -> PollResult.SlowDown
-                "expired_token" -> {
-                    AppLog.w(TAG, "Device code expired")
-                    PollResult.Expired
-                }
-                "access_denied" -> {
-                    AppLog.w(TAG, "User denied access")
-                    PollResult.Error("Access denied")
-                }
-                else -> {
-                    AppLog.e(TAG, "Poll error HTTP $code: $error")
-                    PollResult.Error("HTTP $code: $error")
-                }
+                "expired_token" -> PollResult.Expired
+                "access_denied" -> PollResult.Error("Access denied")
+                else -> PollResult.Error("HTTP $code: $error")
             }
         } catch (e: Exception) {
-            AppLog.e(TAG, "Poll error", e)
-            return@withContext PollResult.Error(e.message ?: "Unknown error")
+            AppLog.e(TAG, "Authorization poll error", e)
+            PollResult.Error(e.message ?: "Unknown error")
         } finally {
             conn?.disconnect()
         }
     }
 
-    // ─── Access Token ────────────────────────────────────────────────────
-
-    /**
-     * Returns a valid access token, refreshing if needed.
-     * Uses Mutex to prevent concurrent refresh races.
-     * Returns null if not authenticated or refresh fails.
-     */
     suspend fun getAccessToken(): String? {
         val refreshToken = requirePrefs().getString(PREF_REFRESH_TOKEN, null)
         if (refreshToken == null) {
-            AppLog.w(TAG, "No refresh token — not authenticated")
+            AppLog.w(TAG, "No refresh token; Drive is not authenticated")
             return null
         }
 
-        // Return cached token if still valid (with 2 min buffer)
         val cachedToken = requirePrefs().getString(PREF_ACCESS_TOKEN, null)
         val expiry = requirePrefs().getLong(PREF_TOKEN_EXPIRY, 0)
         if (cachedToken != null && System.currentTimeMillis() < expiry - 120_000) {
             return cachedToken
         }
 
-        // Refresh with mutex to prevent concurrent refreshes
         return tokenMutex.withLock {
-            // Double-check after acquiring lock — another coroutine may have refreshed
             val recheckedToken = requirePrefs().getString(PREF_ACCESS_TOKEN, null)
             val recheckedExpiry = requirePrefs().getLong(PREF_TOKEN_EXPIRY, 0)
             if (recheckedToken != null && System.currentTimeMillis() < recheckedExpiry - 120_000) {
@@ -330,7 +355,7 @@ object AuthManager {
     }
 
     private suspend fun refreshAccessToken(refreshToken: String): String? = withContext(Dispatchers.IO) {
-        AppLog.d(TAG, "Refreshing access token...")
+        refreshCount++
         var conn: HttpURLConnection? = null
         try {
             conn = URL("https://oauth2.googleapis.com/token").openConnection() as HttpURLConnection
@@ -340,40 +365,42 @@ object AuthManager {
             conn.readTimeout = READ_TIMEOUT
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
 
-            var body = "client_id=$CLIENT_ID&refresh_token=$refreshToken&grant_type=refresh_token"
-            if (CLIENT_SECRET.isNotEmpty()) {
-                body += "&client_secret=$CLIENT_SECRET"
-            }
-            OutputStreamWriter(conn.outputStream).use { it.write(body) }
+            val (refreshClientId, refreshClientSecret) = refreshClient()
+            val fields = mutableListOf(
+                "client_id" to refreshClientId,
+                "refresh_token" to refreshToken,
+                "grant_type" to "refresh_token"
+            )
+            if (refreshClientSecret.isNotEmpty()) fields += "client_secret" to refreshClientSecret
+            OutputStreamWriter(conn.outputStream).use { it.write(formBody(*fields.toTypedArray())) }
 
             val code = conn.responseCode
             if (code == 200) {
-                val resp = conn.inputStream.bufferedReader().readText()
-                val json = JSONObject(resp)
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val accessToken = json.getString("access_token")
                 val expiresIn = json.getInt("expires_in")
-
                 requirePrefs().edit()
                     .putString(PREF_ACCESS_TOKEN, accessToken)
                     .putLong(PREF_TOKEN_EXPIRY, System.currentTimeMillis() + expiresIn * 1000L)
                     .apply()
-
-                AppLog.d(TAG, "Token refreshed — expires in ${expiresIn}s")
+                AppLog.d(TAG, "Access token refreshed")
                 return@withContext accessToken
-            } else {
-                // Don't log full error body — may contain sensitive token data
-                AppLog.e(TAG, "Token refresh failed HTTP $code")
-                if (code == 400 || code == 401) {
-                    AppLog.e(TAG, "Refresh token invalid — clearing auth")
-                    clearAuth()
-                }
-                return@withContext null
             }
+
+            AppLog.e(TAG, "Token refresh failed HTTP $code")
+            if (code == 400 || code == 401) clearAuth()
+            null
         } catch (e: Exception) {
             AppLog.e(TAG, "Token refresh error", e)
-            return@withContext null
+            null
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    private fun formBody(vararg fields: Pair<String, String>): String {
+        return fields.joinToString("&") { (name, value) ->
+            "${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
         }
     }
 }

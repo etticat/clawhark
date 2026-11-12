@@ -4,70 +4,61 @@
 
 ## Overview
 
-ClawHark is an open-source audio recording app for Wear OS. It records audio on your watch and uploads it to **your own** Google Drive account. We do not operate any servers or collect any data.
+ClawHark is an open-source Wear OS app for always-on recording, local watch status, and Google Drive sync. It records audio and health/watch telemetry on your watch and uploads to your own Google Drive account. The optional phone companion links Drive, talks to the watch over the Wear OS Data Layer, and can record audio on the phone when you start its recorder; that audio goes to the same Drive folder. We do not operate servers or collect data.
 
 ## Data Collection
 
-**ClawHark does not collect, store, or transmit any personal data to us or any third party.**
+**ClawHark does not collect, store, or transmit personal data to us or any third party.**
 
 ### What the app accesses
 
 | Data | Purpose | Where it goes |
 |------|---------|---------------|
-| Microphone audio | Recording conversations | Saved locally on watch, then uploaded to YOUR Google Drive |
-| Google Drive (scoped) | Cloud backup of recordings | Your personal Drive account only, in a "ClawHark" folder |
+| Microphone audio (watch) | Always-on recording | Saved locally on watch, then uploaded to your Google Drive |
+| Microphone audio (phone, only while you run the phone recorder) | Fallback recording when the watch is unavailable. Phone calls are not recorded. | Saved locally on the phone, then uploaded to your Google Drive |
+| Optional health/activity data | Watchface context, stress/HR/HRV/movement evidence, diagnostics | Saved locally on watch, then uploaded to your Google Drive |
+| Google Drive files created by ClawHark | Upload recordings, health logs, investigation logs, and Agent Face payloads | Your personal Drive account only, in a `ClawHark` folder |
 
-### What we do NOT collect
+### What we do not collect
 
-- No analytics or telemetry
+- No analytics
 - No crash reporting to external services
 - No advertising identifiers
 - No location data
-- No contact information
+- No contact data
 - No usage tracking
 
 ## Data Storage & Transfer
 
-1. **On-device:** Audio is recorded as AAC files (M4A container) and stored temporarily on the watch. A local log file (`clawhark.log`) records app activity metadata (timestamps, upload status) but not audio content.
-2. **Google Drive:** Files are uploaded to a "ClawHark" folder in your Google Drive using the `drive.file` scope (the app can only access files it created — it cannot read your other Drive files)
-3. **Auto-cleanup:** Local files are deleted after successful upload. Local storage is capped at 500 MB with oldest files removed first.
-4. **Auto-restart:** If you have signed in and started recording, the app will automatically resume recording after a device reboot.
+1. **On-device:** Audio chunks, health/status JSON, and app logs are stored temporarily in the app sandbox.
+2. **Google Drive:** Files are uploaded to a `ClawHark` folder in your Google Drive using the `drive.file` scope.
+3. **Cleanup:** Local recording files are deleted only after successful upload. Drive files are deleted by pull scripts only when explicitly configured.
+4. **Auto-start:** If the recorder is enabled, ClawHark can resume recording after reboot or package update.
 
-All data transfer uses HTTPS encryption. Audio files are not encrypted at rest on the watch or in Drive.
+All Google API transfer uses HTTPS. Audio and JSON files are not encrypted by ClawHark at rest on the watch or in Drive.
 
 ## Google OAuth
 
-ClawHark uses Google's Device Authorization flow to link your Google account. The app requests only the `drive.file` scope, which limits access to files created by the app. You can revoke access at any time via [Google Account permissions](https://myaccount.google.com/permissions).
+ClawHark uses Google's Device Authorization flow to link your Google account. The app requests only the `drive.file` scope, which limits access to files created or opened by the app. You can revoke access at any time from Google Account permissions.
 
 ## Third-Party Services
 
-The app uses only:
-- **Google Drive API** — for uploading recordings (governed by [Google's Privacy Policy](https://policies.google.com/privacy))
+The app uses the Google Drive API for sync. No analytics SDKs or external telemetry services are included.
 
-No other third-party services, SDKs, or analytics tools are included.
+## Your Controls
 
-## Your Rights
-
-- You can stop recording at any time
-- You can sign out to revoke Drive access
-- You can delete all recordings from your Google Drive
-- You can uninstall the app to remove all local data
-- You can revoke OAuth access via your Google Account settings
+- Stop or disable recording at any time.
+- Relink or clear Drive auth from the watch UI.
+- Delete recordings from Google Drive.
+- Uninstall the app to remove local app data.
+- Revoke OAuth access from your Google Account.
 
 ## Open Source
 
-ClawHark is fully open source. You can inspect the complete source code to verify these claims:
+ClawHark is open source. You can inspect the code at:
 https://github.com/etticat/clawhark
-
-## Children's Privacy
-
-ClawHark is not directed at children under 13. We do not knowingly collect data from children.
-
-## Changes
-
-We may update this policy. Changes will be posted in the GitHub repository and reflected in the "Last updated" date above.
 
 ## Contact
 
-For questions about this privacy policy:
-- GitHub Issues: https://github.com/etticat/clawhark/issues
+For questions, use GitHub Issues:
+https://github.com/etticat/clawhark/issues

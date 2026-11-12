@@ -1,73 +1,80 @@
 # Google Play Store Listing
 
-## App name
+## App Name
+
 ClawHark
 
-## Short description (80 chars max)
-Turn any Wear OS watch into an AI wearable. Always-on recording + Google Drive.
+## Short Description
 
-## Full description (4000 chars max)
-ClawHark turns your existing Wear OS watch into a powerful AI wearable — like Omi, Limitless, or Bee, but open source and running on hardware you already own.
+Turn a Wear OS watch into a private AI wearable with always-on Drive sync.
 
-🎤 ALWAYS-ON RECORDING
-Record your day hands-free. Voice Activity Detection filters out silence automatically, so you only capture what matters. 5-minute WAV chunks ensure nothing is lost.
+## Full Description
 
-☁️ AUTOMATIC GOOGLE DRIVE BACKUP
-Recordings upload to your Google Drive automatically over WiFi. Local files are cleaned up after upload. Your data stays in YOUR cloud — no third-party servers.
+ClawHark turns your existing Wear OS watch into a private AI wearable: always-on audio recording, Google Drive sync, health-aware watch context, and an agent-ready status bridge.
 
-🤖 BUILT FOR AI
-Designed to work with AI assistants like OpenClaw. Pull your recordings, transcribe them with speaker diarization, and let AI extract action items, meeting notes, and reminders from your day.
+Like Omi, Limitless, or Bee, but open source and running on hardware you already own.
 
-✅ KEY FEATURES
-• Always-on recording with foreground service
-• Voice Activity Detection — saves battery by skipping silence
-• 5-minute WAV chunks (16kHz mono)
-• Automatic Google Drive upload
-• Auto-cleanup after upload
-• Survives reboots — recording resumes automatically
-• Simple one-button UI
-• No companion phone app needed
-• Scoped OAuth2 — can only access its own Drive files
+ALWAYS-ON RECORDING
 
-🔒 PRIVACY FIRST
-• No data collection, no analytics, no tracking
-• No third-party servers — audio goes directly to YOUR Drive
-• drive.file scope means ClawHark can only see files it created
-• Fully open source — inspect every line of code
+ClawHark runs as a Wear OS foreground service and keeps the microphone session alive for continuous capture. It preserves delivered microphone buffers, writes durable local chunks, and retries safely when calls, OS mic interruptions, or network failures happen.
 
-🔓 OPEN SOURCE
-ClawHark is MIT licensed. View the source, contribute, or fork it:
+PRIVATE GOOGLE DRIVE SYNC
+
+Recordings, health JSONL, investigation logs, and Agent Face payloads sync to your own Google Drive under `ClawHark/`. No ClawHark server is involved.
+
+WATCHFACE AND AGENT CONTEXT
+
+ClawHark includes status complications and an Agent Face surface for Drive-pushed reminders, context, and local health takeovers. The app writes `files/status/clawhark_status.json` for assistant-side debugging and automation.
+
+HEALTH-AWARE SIGNALS
+
+On supported watches, ClawHark can record passive heart rate, HRV evidence, movement/activity context, stress diagnostics, battery drain telemetry, and Samsung Health Sensor SDK evidence for field validation.
+
+KEY FEATURES
+
+- Always-on Wear OS recording
+- Durable local audio chunks with upload retry
+- Google Drive `drive.file` sync
+- On-watch Drive device-code linking
+- Local status bridge for AI agents
+- Agent Face and watchface complication support
+- Health, movement, stress, HR/HRV, and battery diagnostics
+- Boot/package-update restart path
+- Optional phone companion for setup, Drive linking, and handing off to your agent (the watch also works standalone)
+- Phone fallback recorder for when the watch is unavailable (ambient audio only; phone calls are not recorded)
+- No analytics, no ads, no tracking
+
+PRIVACY FIRST
+
+- No ClawHark cloud
+- No analytics SDKs
+- No tracking
+- Audio and telemetry go from your watch (or phone, when you record there) to your Google Drive
+- Scoped OAuth: `drive.file`
+- Open source and auditable
+
+OPEN SOURCE
+
+ClawHark is MIT licensed.
 https://github.com/etticat/clawhark
 
-⚙️ HOW IT WORKS
-1. Install on your Wear OS watch
-2. Link your Google Drive (one-time setup)
-3. Tap START — that's it
-4. Recordings appear in your Drive under "ClawHark/"
-5. Use any AI tool to transcribe and analyze
-
-🔋 BATTERY
-ClawHark uses a partial wake lock for reliable recording. Voice Activity Detection helps conserve battery by not writing silent chunks. Expect 4-6 hours of active recording on a full charge (varies by watch model).
-
-📱 COMPATIBILITY
-• Requires Wear OS 4.0 or later
-• Tested on Pixel Watch 3
-• No companion phone app required
-
-Built with ❤️ for the OpenClaw community.
-
 ## Category
+
 Tools / Utilities (Wear OS)
 
 ## Tags
-recorder, audio, wearable, AI, voice recorder, always-on, google drive, transcription, open source
 
-## Content rating
+recorder, audio, wearable, AI, voice recorder, always-on, Google Drive, transcription, open source, Wear OS
+
+## Content Rating
+
 Everyone
 
-## Data safety declarations
-- Audio recorded: Yes (microphone) — stored on device and user's Google Drive
-- Data shared with third parties: No
-- Data encrypted in transit: Yes (HTTPS)
-- Data deletable by user: Yes (uninstall + delete Drive folder)
-- No analytics, no ads, no tracking
+## Data Safety Notes
+
+- Audio recorded: yes, stored on device and in the user's Google Drive.
+- Health/activity data: optional, stored on device and in the user's Google Drive.
+- Data shared with third parties: no ClawHark-operated third-party sharing.
+- Data encrypted in transit: yes, HTTPS.
+- Data deletable by user: yes, uninstall app and delete Drive files.
+- Analytics/ads/tracking: none.
