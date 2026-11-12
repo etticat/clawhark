@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /**
@@ -137,12 +138,19 @@ class FaceWatchService : Service() {
 class FaceChecker(private val context: Context) {
     enum class Result { Unchanged, Nudged, WatchUnreachable, Failed }
 
+    private companion object {
+        val checkMutex = kotlinx.coroutines.sync.Mutex()
+    }
+
     private val auth = DriveAuth(context)
     private val prefs = CompanionPrefs(context)
     private val watch = WatchClient(context)
     private var folderId: String? = null
 
-    suspend fun checkOnce(): Result {
+    /** The minute-by-minute service and the 15-minute worker must never nudge for the same change twice. */
+    suspend fun checkOnce(): Result = checkMutex.withLock { checkLocked() }
+
+    private suspend fun checkLocked(): Result {
         val token = auth.accessToken() ?: return Result.Failed
         val folder = folderId ?: when (val result = DriveChunkUploader(auth).resolveFolder(token)) {
             is DriveChunkUploader.Result.Ok -> result.value.also { folderId = it }

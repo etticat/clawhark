@@ -131,12 +131,37 @@ class WatchRelayService : WearableListenerService() {
             val seconds = (System.currentTimeMillis() - store.transferStartedAtMs) / 1000.0
             PhoneLog.i(TAG, "received $name ${segment.file.sizeBytes / 1024}KB in ${"%.1f".format(seconds)}s from the watch")
             RelayWorker.kick(applicationContext)
+            logWatchBattery(channel.nodeId)
         } catch (e: Exception) {
             // Whatever arrived stays in the part file; the watch asks how much and resumes.
             PhoneLog.w(TAG, "segment of $name at ${segment.offset} interrupted: ${e.javaClass.simpleName}")
         } finally {
             runCatching { client.close(channel) }
             runCatching { if (wakeLock.isHeld) wakeLock.release() }
+        }
+    }
+
+    /**
+     * A battery reading in the phone's log each time the watch hands a recording over
+     * (about every 30 minutes). The watch is awake for the hand-off anyway, so this costs
+     * it almost nothing, and it leaves a battery history that can be read without the watch.
+     */
+    private fun logWatchBattery(nodeId: String) {
+        runCatching {
+            val reply = WatchReply.decode(
+                Tasks.await(
+                    Wearable.getMessageClient(applicationContext)
+                        .sendRequest(nodeId, WatchLink.RPC_PATH, WatchRequest.GetStatus.encode()),
+                    15, TimeUnit.SECONDS
+                )
+            )
+            reply?.snapshot?.let {
+                PhoneLog.i(
+                    "WatchBattery",
+                    "level=${it.batteryLevel} charging=${it.batteryCharging} recording=${it.recording} " +
+                        "health=${it.healthMonitoringEnabled} pending=${it.pendingChunks}"
+                )
+            }
         }
     }
 
