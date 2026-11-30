@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Google Play only accepts Watch Face Format faces (from January 2026). The legacy
+  WallpaperService Agent Face stays in debug builds for on-device work; Play builds
+  ship the WFF face from :watchface (ai.etti.clawhark.face) instead.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <service
+            android:name="ai.etti.clawhark.AgentWatchFaceService"
+            tools:node="remove" />
+    </application>
+</manifest>
