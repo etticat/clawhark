@@ -26,6 +26,9 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -170,19 +173,25 @@ class FaceChecker(private val context: Context) {
         val current = FaceWatch.signature(
             file?.optString("id"), file?.optString("md5Checksum"), file?.optString("modifiedTime")
         )
-        if (FaceWatch.decide(current, prefs.lastDeliveredFaceSignature) == FaceWatch.Action.Nothing) {
-            return Result.Unchanged
+        if (current == null) return Result.Unchanged
+        val installed = watch.watches().filterIsInstance<WatchPresence.Installed>()
+        if (installed.isEmpty()) return Result.WatchUnreachable
+        val pending = installed.filter {
+            FaceWatch.decide(current, prefs.deliveredFaceSignature(it.nodeId)) != FaceWatch.Action.Nothing
         }
-        val presence = watch.presence() as? WatchPresence.Installed ?: return Result.WatchUnreachable
-        val reply = watch.request(presence.nodeId, WatchRequest.RefreshAgentFace)
-        return if (reply?.ok == true) {
-            // Only now is this version "delivered"; an unreachable watch is retried next minute.
-            prefs.lastDeliveredFaceSignature = current
-            prefs.lastFaceNudgeAtMs = System.currentTimeMillis()
-            PhoneLog.i("FaceWatch", "new watch face published; told the watch to fetch it")
-            Result.Nudged
-        } else {
-            Result.WatchUnreachable
+        if (pending.isEmpty()) return Result.Unchanged
+        val delivered = coroutineScope {
+            pending.map { presence ->
+                async {
+                    val ok = watch.request(presence.nodeId, WatchRequest.RefreshAgentFace)?.ok == true
+                    if (ok) prefs.markFaceDelivered(presence.nodeId, current)
+                    ok
+                }
+            }.awaitAll().count { it }
         }
+        if (delivered == 0) return Result.WatchUnreachable
+        prefs.lastFaceNudgeAtMs = System.currentTimeMillis()
+        PhoneLog.i("FaceWatch", "new face published; notified $delivered watch(es)")
+        return Result.Nudged
     }
 }

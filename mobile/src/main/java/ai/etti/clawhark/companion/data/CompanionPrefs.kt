@@ -17,10 +17,12 @@ class CompanionPrefs(context: Context) {
         get() = prefs.getBoolean("fast_face_updates", true)
         set(value) = prefs.edit().putBoolean("fast_face_updates", value).apply()
 
-    /** The published face version the watch was last told about. */
-    var lastDeliveredFaceSignature: String?
-        get() = prefs.getString("face_signature_delivered", null)
-        set(value) = prefs.edit().putString("face_signature_delivered", value).apply()
+    fun deliveredFaceSignature(nodeId: String): String? =
+        prefs.getString("face_signature_delivered_$nodeId", null)
+
+    fun markFaceDelivered(nodeId: String, signature: String?) {
+        prefs.edit().putString("face_signature_delivered_$nodeId", signature).apply()
+    }
 
     var lastFaceNudgeAtMs: Long
         get() = prefs.getLong("face_nudge_at", 0L)
@@ -35,6 +37,10 @@ class CompanionPrefs(context: Context) {
     var driveHandoffPending: Boolean
         get() = prefs.getBoolean("drive_handoff_pending", false)
         set(value) = prefs.edit().putBoolean("drive_handoff_pending", value).apply()
+
+    var driveHandoffWatchId: String?
+        get() = prefs.getString("drive_handoff_watch_id", null)
+        set(value) = prefs.edit().putString("drive_handoff_watch_id", value).apply()
 
     var agentScopes: Set<String>
         get() = prefs.getStringSet("agent_scopes", null) ?: emptySet()
@@ -53,6 +59,24 @@ class CompanionPrefs(context: Context) {
     var lastSnapshotAtMs: Long
         get() = prefs.getLong("last_snapshot_at", 0L)
         set(value) = prefs.edit().putLong("last_snapshot_at", value).apply()
+
+    var knownWatches: Map<String, String>
+        get() {
+            val json = prefs.getString("known_watches", null) ?: return emptyMap()
+            return runCatching {
+                val watches = org.json.JSONObject(json)
+                watches.keys().asSequence().associateWith { watches.getString(it) }
+            }.getOrDefault(emptyMap())
+        }
+        set(value) = prefs.edit().putString("known_watches", org.json.JSONObject(value).toString()).apply()
+
+    var pinnedWatchId: String?
+        get() = prefs.getString("pinned_watch_id", null)
+        set(value) = prefs.edit().putString("pinned_watch_id", value).apply()
+
+    var lastWatchId: String?
+        get() = prefs.getString("last_watch_id", null)
+        set(value) = prefs.edit().putString("last_watch_id", value).apply()
 
     var lastWatchName: String?
         get() = prefs.getString("last_watch_name", null)

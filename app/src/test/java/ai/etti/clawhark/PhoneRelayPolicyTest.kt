@@ -48,4 +48,59 @@ class PhoneRelayPolicyTest {
         assertTrue(small >= 3 * 60_000L)
         assertEquals(15 * 60_000L, PhoneRelayPolicy.confirmTimeoutMs(10L * 1024 * 1024 * 1024))
     }
+
+    @Test
+    fun startupCatchUpSendsLeftoversRegardlessOfAgeButRoutineDoesNot() {
+        val processStart = 1_000 * 60_000L
+        val now = processStart + 60_000L
+        val leftover = processStart - 3 * 60 * 60_000L // the 16:40 chunk seen again at 19:40
+        assertFalse(PhoneRelayPolicy.eligible(now, leftover, charging = false, retryNotBeforeMs = 0))
+        assertTrue(
+            PhoneRelayPolicy.eligible(
+                now, leftover, charging = false, retryNotBeforeMs = 0,
+                mode = RelayPassMode.StartupCatchUp, processStartedAtMs = processStart
+            )
+        )
+        assertEquals(
+            PhoneRelayPolicy.MAX_FILES_PER_STARTUP_CATCH_UP_PASS,
+            PhoneRelayPolicy.filesAllowed(charging = false, mode = RelayPassMode.StartupCatchUp)
+        )
+        // The first catch-up pass does not wait for the 10-minute routine spacing.
+        assertTrue(PhoneRelayPolicy.passDue(now, 0L, charging = false, mode = RelayPassMode.StartupCatchUp))
+        assertFalse(PhoneRelayPolicy.passDue(now, now - 60_000L, charging = false, mode = RelayPassMode.StartupCatchUp))
+    }
+
+    @Test
+    fun startupCatchUpOffersLeftoversBeforeTinyPostRestartCaptures() {
+        data class F(val name: String, val modified: Long)
+        val start = 10_000L
+        val files = listOf(
+            F("chunk_2026-11-21_16-09-52_848.m4a", 1_000L),
+            F("chunk_2026-11-21_16-40-02_848_capture_19.wav", 2_000L),
+            F("chunk_2026-11-21_19-39-04_333_capture_1.wav", 11_000L),
+            F("chunk_2026-11-21_19-39-41_624_capture_1.wav", 12_000L)
+        )
+        val catchUp = PhoneRelayPolicy.relayOrder(files, { it.name }, { it.modified }, RelayPassMode.StartupCatchUp, start)
+        assertEquals(
+            listOf(files[1], files[0], files[3], files[2]),
+            catchUp
+        )
+        val routine = PhoneRelayPolicy.relayOrder(files, { it.name }, { it.modified }, RelayPassMode.Routine, start)
+        assertEquals(files.reversed(), routine)
+    }
+
+    @Test
+    fun lastGaspIgnoresAgeBackoffAndSpacingAndSendsSeveralFiles() {
+        val now = 1_000 * 60_000L
+        val old = now - 5 * 60 * 60_000L
+        assertTrue(
+            PhoneRelayPolicy.eligible(now, old, charging = false, retryNotBeforeMs = now + 60_000L, mode = RelayPassMode.LastGasp)
+        )
+        assertTrue(PhoneRelayPolicy.passDue(now, now - 1_000L, charging = false, mode = RelayPassMode.LastGasp))
+        assertEquals(
+            PhoneRelayPolicy.MAX_FILES_PER_LAST_GASP_PASS,
+            PhoneRelayPolicy.filesAllowed(charging = false, mode = RelayPassMode.LastGasp)
+        )
+        assertTrue(PhoneRelayPolicy.MAX_FILES_PER_LAST_GASP_PASS > PhoneRelayPolicy.MAX_FILES_PER_PASS_ON_BATTERY)
+    }
 }

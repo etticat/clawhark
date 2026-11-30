@@ -38,7 +38,8 @@ sealed class WatchRequest {
         /** Health/status data and diagnostic logs to Drive. Off = only recordings leave the watch. */
         val diagnosticsUploadEnabled: Boolean? = null,
         /** Hand recordings to the phone for uploading when it is nearby. */
-        val phoneRelayEnabled: Boolean? = null
+        val phoneRelayEnabled: Boolean? = null,
+        val pauseWhenNotWorn: Boolean? = null
     ) : WatchRequest()
 
     /**
@@ -78,6 +79,7 @@ sealed class WatchRequest {
                 uploadWifiOnly?.let { json.put(KEY_WIFI_ONLY, it) }
                 diagnosticsUploadEnabled?.let { json.put(KEY_DIAGNOSTICS_UPLOAD, it) }
                 phoneRelayEnabled?.let { json.put(KEY_PHONE_RELAY, it) }
+                pauseWhenNotWorn?.let { json.put("pause_when_not_worn", it) }
             }
             is LinkDrive -> {
                 json.put(KEY_OP, OP_LINK_DRIVE).put(KEY_REFRESH_TOKEN, refreshToken)
@@ -129,12 +131,13 @@ sealed class WatchRequest {
                         healthMonitoringEnabled = json.optBooleanOrNull(KEY_HEALTH_ENABLED),
                         uploadWifiOnly = json.optBooleanOrNull(KEY_WIFI_ONLY),
                         diagnosticsUploadEnabled = json.optBooleanOrNull(KEY_DIAGNOSTICS_UPLOAD),
-                        phoneRelayEnabled = json.optBooleanOrNull(KEY_PHONE_RELAY)
+                        phoneRelayEnabled = json.optBooleanOrNull(KEY_PHONE_RELAY),
+                        pauseWhenNotWorn = json.optBooleanOrNull("pause_when_not_worn")
                     )
                     // A settings request that changes nothing is a caller bug, not a no-op.
                     request.takeIf {
                         it.recorderEnabled != null || it.healthMonitoringEnabled != null || it.uploadWifiOnly != null ||
-                            it.diagnosticsUploadEnabled != null || it.phoneRelayEnabled != null
+                            it.diagnosticsUploadEnabled != null || it.phoneRelayEnabled != null || it.pauseWhenNotWorn != null
                     }
                 }
                 OP_LINK_DRIVE -> {
@@ -176,7 +179,9 @@ data class WatchSnapshot(
     val batteryLevel: Int? = null,
     val batteryCharging: Boolean = false,
     val watchfaceInstalled: Boolean = false,
-    val statusTimestampMs: Long = 0L
+    val statusTimestampMs: Long = 0L,
+    val pauseWhenNotWorn: Boolean? = null,
+    val capturePauseReason: String? = null
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("app_version_name", appVersionName)
@@ -196,6 +201,8 @@ data class WatchSnapshot(
         .put("battery_charging", batteryCharging)
         .put("watchface_installed", watchfaceInstalled)
         .put("status_timestamp_ms", statusTimestampMs)
+        .put("pause_when_not_worn", pauseWhenNotWorn)
+        .put("capture_pause_reason", capturePauseReason)
 
     companion object {
         fun fromJson(json: JSONObject): WatchSnapshot = WatchSnapshot(
@@ -215,7 +222,9 @@ data class WatchSnapshot(
             batteryLevel = if (json.isNull("battery_level")) null else json.optInt("battery_level"),
             batteryCharging = json.optBoolean("battery_charging"),
             watchfaceInstalled = json.optBoolean("watchface_installed"),
-            statusTimestampMs = json.optLong("status_timestamp_ms")
+            statusTimestampMs = json.optLong("status_timestamp_ms"),
+            pauseWhenNotWorn = json.optBooleanOrNull("pause_when_not_worn"),
+            capturePauseReason = json.optStringOrNull("capture_pause_reason")
         )
     }
 }

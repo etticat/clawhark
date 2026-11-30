@@ -169,6 +169,23 @@ class HealthMetricsTrackerTest {
     }
 
     @Test
+    fun sleepPauseRequestsOnlyActivityStateWithHealthMonitoringOff() {
+        val permissions = HealthPermissionPlan(
+            coreMissing = emptyList(),
+            passiveActivityMissing = emptyList(),
+            passiveHeartRateMissing = emptyList()
+        )
+        fun config(plan: HealthPermissionPlan) = passiveHealthMonitoringConfig(
+            permissionPlan = plan,
+            keepPassiveMovementEnabled = false,
+            nonMicSensorTrackingEnabled = false,
+            sleepPauseEnabled = true
+        )
+        assertEquals(PassiveHealthMonitoringConfig(false, false, true), config(permissions))
+        assertFalse(config(permissions.copy(passiveActivityMissing = listOf("activity recognition"))).hasRequests)
+    }
+
+    @Test
     fun accelerometerMovementSummaryUsesMagnitudeVarianceAndDelta() {
         assertEquals(
             1.0,

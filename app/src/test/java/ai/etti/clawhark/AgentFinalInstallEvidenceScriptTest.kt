@@ -92,15 +92,15 @@ class AgentFinalInstallEvidenceScriptTest {
                     .getBoolean("watchface_package_path_exact_package")
             )
             assertEquals(
-                "1.3.0",
+                "1.4.0",
                 pixelDevice.getJSONObject("adb_probe").getString("app_version_name")
             )
-            assertEquals(26, pixelDevice.getJSONObject("adb_probe").getInt("app_version_code"))
+            assertEquals(27, pixelDevice.getJSONObject("adb_probe").getInt("app_version_code"))
             assertEquals(
-                "1.3.0",
+                "1.4.0",
                 pixelDevice.getJSONObject("adb_probe").getString("watchface_version_name")
             )
-            assertEquals(26, pixelDevice.getJSONObject("adb_probe").getInt("watchface_version_code"))
+            assertEquals(27, pixelDevice.getJSONObject("adb_probe").getInt("watchface_version_code"))
             assertTrue(pixelDevice.getBoolean("rotation_locked"))
             assertEquals("adb_probe", pixelDevice.getString("rotation_locked_source"))
             assertTrue(
@@ -340,12 +340,12 @@ class AgentFinalInstallEvidenceScriptTest {
             assertTrue(
                 probe.getJSONArray("package_version_blockers")
                     .join("\n")
-                    .contains("app_version_code_stale:22!=26")
+                    .contains("app_version_code_stale:22!=27")
             )
             assertTrue(
                 probe.getJSONArray("package_version_blockers")
                     .join("\n")
-                    .contains("watchface_version_name_stale:1.2.18!=1.3.0")
+                    .contains("watchface_version_name_stale:1.2.18!=1.4.0")
             )
         } finally {
             root.deleteRecursively()
@@ -1605,8 +1605,8 @@ class AgentFinalInstallEvidenceScriptTest {
         includeWatchfaceDecisionTrace: Boolean = true,
         tracePayloadDriveBacked: Boolean = true,
         rotationLocked: Boolean = true,
-        packageVersionCode: Int = 26,
-        packageVersionName: String = "1.3.0",
+        packageVersionCode: Int = 27,
+        packageVersionName: String = "1.4.0",
         statusOverrides: JSONObject = JSONObject()
     ): File {
         val script = File(root, "fake-adb.py")

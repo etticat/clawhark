@@ -20,6 +20,7 @@ class PhoneLinkHandler(private val effects: Effects) {
         fun setUploadWifiOnly(wifiOnly: Boolean)
         fun setDiagnosticsUpload(enabled: Boolean)
         fun setPhoneRelay(enabled: Boolean)
+        fun setPauseWhenNotWorn(enabled: Boolean)
         fun adoptDriveToken(refreshToken: String, clientId: String?, clientSecret: String?)
         fun unlinkDrive()
         fun uploadNow(): Boolean
@@ -40,6 +41,7 @@ class PhoneLinkHandler(private val effects: Effects) {
                 request.uploadWifiOnly?.let(effects::setUploadWifiOnly)
                 request.diagnosticsUploadEnabled?.let(effects::setDiagnosticsUpload)
                 request.phoneRelayEnabled?.let(effects::setPhoneRelay)
+                request.pauseWhenNotWorn?.let(effects::setPauseWhenNotWorn)
                 request.healthMonitoringEnabled?.let(effects::setHealthMonitoring)
                 when (request.recorderEnabled) {
                     true -> if (!effects.isRecorderEnabled() && !effects.enableRecorder()) {

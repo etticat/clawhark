@@ -17,14 +17,14 @@ val hasReleaseKeystore = keystorePropertiesFile.exists() &&
 
 android {
     namespace = "ai.etti.clawhark.face"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "ai.etti.clawhark.face"
         minSdk = 33
-        targetSdk = 34
-        versionCode = 26
-        versionName = "1.3.0"
+        targetSdk = 35
+        versionCode = 27
+        versionName = "1.4.0"
     }
 
     signingConfigs {

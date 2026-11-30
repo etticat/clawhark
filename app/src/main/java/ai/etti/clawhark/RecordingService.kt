@@ -81,6 +81,7 @@ class RecordingService : Service() {
         private const val KEY_LAST_BATTERY_RECOVERY_ENCODE_ATTEMPT_MS =
             "last_battery_recovery_encode_attempt_ms"
         private const val PERIODIC_STATUS_INTERVAL_MS = RecorderBatteryLifePolicy.MIC_HEALTH_CHECK_INTERVAL_MS
+        private const val LAST_GASP_ROTATION_WAIT_MS = 30_000L
         private const val ROUTINE_MAINTENANCE_INTERVAL_MS =
             RecorderBatteryLifePolicy.ROUTINE_MAINTENANCE_INTERVAL_MS
         private const val STATUS_SNAPSHOT_INTERVAL_MS = RecorderBatteryLifePolicy.STATUS_SNAPSHOT_INTERVAL_MS
@@ -283,6 +284,54 @@ class RecordingService : Service() {
         return super.onUnbind(intent)
     }
 
+    @Volatile private var capturePauseReason: String? = null
+    private lateinit var captureMonitor: WatchCaptureMonitor
+
+    private fun onCapturePauseChanged(reason: String?) {
+        val previous = capturePauseReason
+        capturePauseReason = reason
+        if (previous == reason || !foregroundSessionStarted || !RecorderSettings.isRecorderEnabled(this)) return
+        if (reason != null) {
+            val finishing = recordingLoopJob
+            stopRecording()
+            showCapturePause()
+            if (finishing != null) {
+                finishing.invokeOnCompletion { ManualRecordingUploadWorker.enqueue(this) }
+            } else {
+                ManualRecordingUploadWorker.enqueue(this)
+            }
+        } else {
+            // Let the old loop finish sealing its last chunk before opening a new microphone.
+            val finishing = recordingLoopJob
+            if (finishing?.isCompleted == false) {
+                finishing.invokeOnCompletion {
+                    Handler(Looper.getMainLooper()).post { resumeAfterCapturePause() }
+                }
+            } else {
+                resumeAfterCapturePause()
+            }
+        }
+    }
+
+    private fun resumeAfterCapturePause() {
+        if (!foregroundSessionStarted || !RecorderSettings.isRecorderEnabled(this) || capturePauseReason != null) return
+        updateNotification(listeningNotificationText())
+        startRecording()
+    }
+
+    private fun showCapturePause() {
+        updateNotification(capturePauseNotification())
+        writeBridgeStatus("capture-paused")
+        requestComplicationRefresh()
+    }
+
+    private fun capturePauseNotification(): String = when (capturePauseReason) {
+        "charging" -> "Recording paused while charging"
+        "off_wrist" -> "Recording paused off wrist"
+        "asleep" -> "Recording paused while asleep"
+        else -> "Recording paused while checking wrist"
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
@@ -297,11 +346,21 @@ class RecordingService : Service() {
         healthMetricsStore = HealthMetricsStore(this) { latestHealth, atMs, triggerEvent ->
             recordHealthPresentationDecisions(latestHealth, triggerEvent, atMs)
         }
-        healthMetricsTracker = HealthMetricsTracker(this, healthMetricsStore)
+        val captureHandler = Handler(Looper.getMainLooper())
+        healthMetricsTracker = HealthMetricsTracker(this, healthMetricsStore) { asleep, atMs ->
+            captureHandler.post {
+                if (foregroundSessionStarted) captureMonitor.onSleepStateChanged(asleep, atMs)
+            }
+        }
         lastMicUploadCompletedMs = uploadContinuityPrefs.getLong(KEY_LAST_MIC_UPLOAD_COMPLETED_MS, 0L)
         createNotificationChannel()
         recoverInterruptedAudioArtifacts()
         logBatteryStatus()
+        captureMonitor = WatchCaptureMonitor(
+            this,
+            ::onCapturePauseChanged,
+            healthMetricsTracker::refreshSleepPauseSubscription
+        ).also { it.start() }
         AppLog.d(TAG, "Service core initialized; deferring full bridge status until mic is recording")
     }
 
@@ -437,6 +496,8 @@ class RecordingService : Service() {
             AppLog.w(TAG, "Unexpected service destroy while recorder enabled — scheduling restart watchdog")
             scheduleWatchdog(immediate = true)
         }
+        foregroundSessionStarted = false
+        captureMonitor.close()
         healthMetricsTracker.stop()
         stopRecording()
         AppLog.checkpointAndGetPendingSegments("recording-service-destroyed")
@@ -501,7 +562,7 @@ class RecordingService : Service() {
     }
 
     private fun ensureForegroundSession(): Boolean {
-        val contentText = listeningNotificationText()
+        val contentText = if (capturePauseReason != null) capturePauseNotification() else listeningNotificationText()
         scheduleWatchdog()
         if (!foregroundSessionStarted) {
             try {
@@ -603,6 +664,10 @@ class RecordingService : Service() {
 
     @SuppressLint("WakelockTimeout")
     fun startRecording() {
+        if (capturePauseReason != null) {
+            showCapturePause()
+            return
+        }
         if (isRecording) {
             if (isAudioRecordStarted()) {
                 AppLog.w(TAG, "startRecording() called but already recording — ignoring")
@@ -728,6 +793,7 @@ class RecordingService : Service() {
         RecorderRecoveryState.clear(this, "recording-active")
         healthMetricsTracker.start(currentAdaptiveBatteryPlan())
         writeBridgeStatus("recording-started")
+        requestComplicationRefresh(listOf(RecordingComplicationService::class.java))
         maybeAppendMicHeartbeat("recording-started", force = true)
         appendRuntimeHealthSnapshot("recording-started")
         if (RecorderBatteryLifePolicy.STARTUP_BATTERY_TELEMETRY_ENABLED) {
@@ -940,6 +1006,7 @@ class RecordingService : Service() {
         if (!finalizeDurablePcmSnapshot(source, recovery.pcmBytes)) return null
         // Compress before sending: about one minute of Bluetooth instead of eight. If that
         // fails for any reason the raw capture goes over as it is and the phone compresses.
+        if (!RelayTransferEstimate.encodeFirst(recovery.pcmBytes)) return source
         inFlightDurableChunkSnapshots += source.absolutePath
         try {
             val temp = File(getChunkDir(), existingAac.name + ".relaytmp")
@@ -981,26 +1048,55 @@ class RecordingService : Service() {
     private var lastDiagnosticsPruneMs = 0L
 
     @Volatile private var phoneRelayRunning = false
+    @Volatile private var phoneRelayJob: Job? = null
+    @Volatile private var phoneRelayPassMode: RelayPassMode = RelayPassMode.Routine
     private var lastPhoneRelayPassMs = 0L
     private val phoneRelayRetryNotBefore = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Files older than this were left behind by an earlier process (crash, flat battery, reboot). */
+    private val processStartedAtMs = System.currentTimeMillis()
+
+    /** Cleared once a pass after start-up has actually reached a ready phone. */
+    @Volatile private var startupRelayCatchUpPending = true
+
+    @Volatile private var lastGaspHandledThreshold = LastGaspRelayPolicy.NONE_HANDLED
+    @Volatile private var lastGaspRelayPending = false
+    @Volatile private var lastGaspRelayReason = "last-gasp"
+    @Volatile private var activeChunkStartedAtMs = 0L
 
     /**
      * Routine hand-off to the phone. Called from the periodic upload tick; does nothing
      * unless the companion is within Bluetooth range. On battery it moves one file per
      * pass so a large backlog cannot keep the radio busy; on the charger it clears it.
+     * After a restart it first catches up on recordings left from before ([RelayPassMode.StartupCatchUp]);
+     * with the battery about to die it sends what is at risk at once ([RelayPassMode.LastGasp]).
      */
-    private fun maybeRelayToPhone(reason: String) {
+    private fun maybeRelayToPhone(reason: String, requestedMode: RelayPassMode? = null) {
         if (!RecorderSettings.isPhoneRelayEnabled(this)) return
-        if (phoneRelayRunning || manualUploadRunning) return
+        val mode = requestedMode
+            ?: if (startupRelayCatchUpPending) RelayPassMode.StartupCatchUp else RelayPassMode.Routine
+        if (manualUploadRunning) return
+        if (phoneRelayRunning) {
+            // A routine pass can sit for minutes waiting for the phone's Drive upload. The
+            // last gasp cannot wait: stop it (sends resume from the phone's offset) and retry.
+            if (mode == RelayPassMode.LastGasp && phoneRelayPassMode != RelayPassMode.LastGasp) {
+                AppLog.i(TAG, "Last gasp: interrupting the ${phoneRelayPassMode.name} relay pass")
+                phoneRelayJob?.cancel()
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         val charging = lastBatteryCharging
-        if (!PhoneRelayPolicy.passDue(now, lastPhoneRelayPassMs, charging)) return
-        if (getRecordings(includeRawRecovery = true).isEmpty()) return
+        if (!PhoneRelayPolicy.passDue(now, lastPhoneRelayPassMs, charging, mode)) return
+        if (mode != RelayPassMode.LastGasp && getRecordings(includeRawRecovery = true).isEmpty()) return
         lastPhoneRelayPassMs = now
         phoneRelayRunning = true
-        scope.launch(Dispatchers.IO) {
+        phoneRelayPassMode = mode
+        if (mode == RelayPassMode.LastGasp) lastGaspRelayPending = false
+        phoneRelayJob = scope.launch(Dispatchers.IO) {
             try {
-                relayFinishedRecordingsToPhone(reason, PhoneRelayPolicy.filesAllowed(charging), charging)
+                if (mode == RelayPassMode.LastGasp) awaitLastGaspRotation()
+                relayFinishedRecordingsToPhone(reason, PhoneRelayPolicy.filesAllowed(charging, mode), charging, mode)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1011,25 +1107,99 @@ class RecordingService : Service() {
         }
     }
 
-    private suspend fun relayFinishedRecordingsToPhone(reason: String, maxFiles: Int, charging: Boolean) {
+    /** The record loop rotates on its next read (at most one 10 s buffer away). */
+    private suspend fun awaitLastGaspRotation() {
+        val deadline = android.os.SystemClock.elapsedRealtime() + LAST_GASP_ROTATION_WAIT_MS
+        while (forceRotateRequested && isRecording && android.os.SystemClock.elapsedRealtime() < deadline) {
+            delay(250)
+        }
+        delay(500) // let the closed chunk's WAV header be finalized and leave the in-flight set
+    }
+
+    /**
+     * Battery about to run out: close the chunk early and hand it to the phone, once per
+     * threshold crossing. Checked on the 15 s mic-health tick; the battery is only read on
+     * that tick once it is already low, so this costs nothing the rest of the day.
+     */
+    private fun maybeLastGaspHandOff(nowMs: Long) {
+        if (!RecorderSettings.isPhoneRelayEnabled(this)) return
+        var level = lastBatteryLevel
+        var charging = lastBatteryCharging
+        if (LastGaspRelayPolicy.shouldFastPoll(level, charging)) {
+            runCatching {
+                val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                charging = bm.isCharging
+            }
+        }
+        val decision = LastGaspRelayPolicy.evaluate(level, charging, lastGaspHandledThreshold)
+        lastGaspHandledThreshold = decision.handledThreshold
+        val threshold = decision.firedThreshold
+        if (threshold != null) {
+            val chunkAgeMs = nowMs - activeChunkStartedAtMs
+            val rotate = isRecording && activeChunkStartedAtMs > 0L && LastGaspRelayPolicy.shouldRotate(chunkAgeMs)
+            AppLog.w(
+                TAG,
+                "🪫 Last gasp at $level% (threshold $threshold%): " +
+                    (if (rotate) "closing the ${chunkAgeMs / 1000}s chunk early and " else "") +
+                    "handing pending audio to the phone"
+            )
+            AppLog.recordEvidence(
+                "last_gasp_relay",
+                JSONObject()
+                    .put("battery_percent", level)
+                    .put("threshold_percent", threshold)
+                    .put("chunk_age_ms", chunkAgeMs)
+                    .put("rotate", rotate)
+                    .put("pending_files", getRecordings(includeRawRecovery = true).size)
+            )
+            if (rotate) forceRotateRequested = true
+            lastGaspRelayPending = true
+            lastGaspRelayReason = "last-gasp-$threshold%"
+        }
+        if (lastGaspRelayPending) maybeRelayToPhone(lastGaspRelayReason, RelayPassMode.LastGasp)
+    }
+
+    private suspend fun relayFinishedRecordingsToPhone(
+        reason: String,
+        maxFiles: Int,
+        charging: Boolean,
+        mode: RelayPassMode = RelayPassMode.Routine
+    ) {
         val relay = PhoneRelay(this)
-        val node = relay.readyPhone() ?: return
+        val node = relay.readyPhone() ?: run {
+            if (mode == RelayPassMode.LastGasp) AppLog.w(TAG, "Last gasp ($reason): no ready phone in range; recordings stay on the watch")
+            return
+        }
+        if (mode == RelayPassMode.StartupCatchUp) startupRelayCatchUpPending = false
         recordingUploadMutex.withLock {
             deleteStaleRelayEncodes()
             var relayed = 0
+            var heldByPhone = 0
             var attempted = 0
             // Newest first: what just happened is what the user is most likely to want.
-            for (source in getRecordings(includeRawRecovery = true).sortedByDescending { it.name }) {
+            val ordered = PhoneRelayPolicy.relayOrder(
+                getRecordings(includeRawRecovery = true), { it.name }, { it.lastModified() }, mode, processStartedAtMs
+            )
+            for (source in ordered) {
                 if (attempted >= maxFiles) break
                 val now = System.currentTimeMillis()
                 if (!PhoneRelayPolicy.eligible(
-                        now, source.lastModified(), charging, phoneRelayRetryNotBefore[source.name] ?: 0L
+                        now, source.lastModified(), charging, phoneRelayRetryNotBefore[source.name] ?: 0L,
+                        mode, processStartedAtMs
                     )
                 ) continue
                 val ready = prepareRecordingForRelay(source) ?: continue
                 attempted++
                 totalUploadsAttempted++
-                if (!relay.relayVerified(node, ready)) {
+                val outcome = relay.handOff(node, ready, awaitDriveConfirmation = mode != RelayPassMode.LastGasp)
+                if (outcome == PhoneRelay.HandOff.HeldByPhone && mode == RelayPassMode.LastGasp) {
+                    // Safe on the phone, which uploads it by itself; a later pass deletes this copy.
+                    heldByPhone++
+                    lastUploadStatus = "PHONE HOLDS ${ready.name}"
+                    continue
+                }
+                if (outcome != PhoneRelay.HandOff.Verified) {
                     // One stuck file must not block the ones behind it on later passes.
                     phoneRelayRetryNotBefore[source.name] = now + PhoneRelayPolicy.RETRY_AFTER_FAILURE_MS
                     lastUploadStatus = "PHONE RELAY pending ${ready.name}"
@@ -1047,6 +1217,7 @@ class RecordingService : Service() {
                 writeBridgeStatus("phone-relay-file-finished")
             }
             if (relayed > 0) AppLog.i(TAG, "Phone relay ($reason): $relayed recording(s) verified in Drive via the phone")
+            if (heldByPhone > 0) AppLog.i(TAG, "Phone relay ($reason): $heldByPhone recording(s) now held by the phone")
         }
     }
 
@@ -1424,6 +1595,7 @@ class RecordingService : Service() {
 
         fun startNewChunk() {
             chunkStartTime = ManualRecordingUploadWorker.nextCaptureStartMs(System.currentTimeMillis())
+            activeChunkStartedAtMs = chunkStartTime
             hasVoiceInChunk = false
             chunkNumber++
             totalChunks++
@@ -1492,6 +1664,7 @@ class RecordingService : Service() {
                 ) ?: -1
 
                 if (readBytes < 0) {
+                    if (!isRecording || sessionGeneration != recordingSessionGeneration) break
                     totalReadErrors++
                     val errorName = AudioReadErrorPolicy.errorName(readBytes)
                     AppLog.e(TAG, "AudioRecord.read() returned $errorName — totalReadErrors=$totalReadErrors")
@@ -2098,6 +2271,7 @@ class RecordingService : Service() {
             return
         }
         maybeAppendMicHeartbeat("periodic-status", now)
+        maybeLastGaspHandOff(now)
 
         if (!IntervalThrottlePolicy.shouldRun(
                 force = false,
@@ -2305,6 +2479,7 @@ class RecordingService : Service() {
     }
 
     private fun requestAudioRecordRestart(reason: String) {
+        if (capturePauseReason != null) return
         if (audioReadRestartInFlight) {
             AppLog.d(TAG, "AudioRecord restart already in flight; ignoring $reason")
             return
@@ -2329,8 +2504,8 @@ class RecordingService : Service() {
         )
 
         Handler(Looper.getMainLooper()).postDelayed({
-            if (!RecorderSettings.isRecorderEnabled(this)) {
-                AppLog.i(TAG, "AudioRecord restart canceled because recorder is disabled")
+            if (!foregroundSessionStarted || capturePauseReason != null || !RecorderSettings.isRecorderEnabled(this)) {
+                AppLog.i(TAG, "AudioRecord restart canceled while capture is inactive")
                 audioReadRestartInFlight = false
                 return@postDelayed
             }
@@ -3430,6 +3605,7 @@ class RecordingService : Service() {
                 putPackageVersions(packageVersions)
                 put("recorder_enabled", RecorderSettings.isRecorderEnabled(this@RecordingService))
                 put("recording", micHardwareActive)
+                put("capture_pause_reason", capturePauseReason)
                 put("recorder_service_recording", isRecording)
                 put("audio_session_id", activeAudioSessionId)
                 put("audio_record_recording_state", audioRecordRecordingState)

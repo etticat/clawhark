@@ -28,6 +28,7 @@ class PhoneLinkHandlerTest {
         override fun setUploadWifiOnly(wifiOnly: Boolean) { calls += "wifi=$wifiOnly" }
         override fun setDiagnosticsUpload(enabled: Boolean) { calls += "diagnostics=$enabled" }
         override fun setPhoneRelay(enabled: Boolean) { calls += "relay=$enabled" }
+        override fun setPauseWhenNotWorn(enabled: Boolean) { calls += "pause:$enabled" }
         override fun adoptDriveToken(refreshToken: String, clientId: String?, clientSecret: String?) {
             calls += "adopt=$refreshToken" + (clientId?.let { "@$it" } ?: "")
         }

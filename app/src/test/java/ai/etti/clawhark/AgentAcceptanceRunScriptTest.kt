@@ -3969,10 +3969,10 @@ class AgentAcceptanceRunScriptTest {
             writeText("package:/data/app/ai.etti.clawhark.face/base.apk\n")
         }
         val appPackage = File(bundle, "package-ai.etti.clawhark.txt").apply {
-            writeText("Package [ai.etti.clawhark] versionCode=26 versionName=1.3.0\n")
+            writeText("Package [ai.etti.clawhark] versionCode=27 versionName=1.4.0\n")
         }
         val facePackage = File(bundle, "package-ai.etti.clawhark.face.txt").apply {
-            writeText("Package [ai.etti.clawhark.face] versionCode=26 versionName=1.3.0\n")
+            writeText("Package [ai.etti.clawhark.face] versionCode=27 versionName=1.4.0\n")
         }
         val wallpaper = File(bundle, "dumpsys-wallpaper.txt").apply {
             writeText("ai.etti.clawhark.face\n")
@@ -4358,14 +4358,14 @@ class AgentAcceptanceRunScriptTest {
                     .put("app_version_current", true)
                     .put("watchface_version_current", true)
                     .put("app_watchface_version_aligned", true)
-                    .put("app_version_code", 26)
-                    .put("app_version_name", "1.3.0")
-                    .put("watchface_version_code", 26)
-                    .put("watchface_version_name", "1.3.0")
-                    .put("expected_app_version_code", 26)
-                    .put("expected_app_version_name", "1.3.0")
-                    .put("expected_watchface_version_code", 26)
-                    .put("expected_watchface_version_name", "1.3.0")
+                    .put("app_version_code", 27)
+                    .put("app_version_name", "1.4.0")
+                    .put("watchface_version_code", 27)
+                    .put("watchface_version_name", "1.4.0")
+                    .put("expected_app_version_code", 27)
+                    .put("expected_app_version_name", "1.4.0")
+                    .put("expected_watchface_version_code", 27)
+                    .put("expected_watchface_version_name", "1.4.0")
                     .put("watchface_selected", true)
                     .put("watchface_selection_readable", true)
                     .put("watchface_selection_kind", "clawhark_package")
@@ -4751,17 +4751,17 @@ class AgentAcceptanceRunScriptTest {
             .put(
                 "latest",
                 JSONObject()
-                    .put("app_version_name", "1.3.0")
-                    .put("app_version_code", 26)
-                    .put("watchface_version_name", "1.3.0")
-                    .put("watchface_version_code", 26)
+                    .put("app_version_name", "1.4.0")
+                    .put("app_version_code", 27)
+                    .put("watchface_version_name", "1.4.0")
+                    .put("watchface_version_code", 27)
                     .put("watchface_version_aligned", true)
             )
             .put(
                 "expected",
                 JSONObject()
-                    .put("app", JSONObject().put("version_name", "1.3.0").put("version_code", 26))
-                    .put("watchface", JSONObject().put("version_name", "1.3.0").put("version_code", 26))
+                    .put("app", JSONObject().put("version_name", "1.4.0").put("version_code", 27))
+                    .put("watchface", JSONObject().put("version_name", "1.4.0").put("version_code", 27))
             )
     }
 

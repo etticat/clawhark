@@ -15,14 +15,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the watch stands relative to this phone. */
 sealed interface WatchPresence {
-    /** No Wear OS watch is paired/connected (or Wear OS services are unavailable). */
-    data object NoWatch : WatchPresence
+    val nodeId: String
+    val watchName: String
 
     /** A watch is connected but ClawHark is not installed on it. */
-    data class AppMissing(val nodeId: String, val watchName: String) : WatchPresence
+    data class AppMissing(override val nodeId: String, override val watchName: String) : WatchPresence
 
     /** ClawHark is installed on a paired watch. */
-    data class Installed(val nodeId: String, val watchName: String, val nearby: Boolean) : WatchPresence
+    data class Installed(override val nodeId: String, override val watchName: String, val nearby: Boolean) : WatchPresence
 }
 
 /** Talks to the watch over the Wear OS Data Layer: paired devices only, no server. */
@@ -32,24 +32,18 @@ class WatchClient(context: Context) {
     private val nodeClient by lazy { Wearable.getNodeClient(appContext) }
     private val messageClient by lazy { Wearable.getMessageClient(appContext) }
 
-    suspend fun presence(): WatchPresence = runCatching {
+    suspend fun watches(): List<WatchPresence> = runCatching {
         withTimeoutOrNull(TIMEOUT_MS) {
-            val capable = capabilityClient
+            val installed = capabilityClient
                 .getCapability(WatchLink.CAPABILITY_WATCH, CapabilityClient.FILTER_ALL)
-                .await()
-                .nodes
-            val best = capable.firstOrNull { it.isNearby } ?: capable.firstOrNull()
-            if (best != null) {
-                return@withTimeoutOrNull WatchPresence.Installed(best.id, best.displayName, best.isNearby)
-            }
-            val connected = nodeClient.connectedNodes.await().firstOrNull()
-            if (connected != null) {
-                WatchPresence.AppMissing(connected.id, connected.displayName)
-            } else {
-                WatchPresence.NoWatch
-            }
+                .await().nodes
+                .associate { it.id to WatchPresence.Installed(it.id, it.displayName, it.isNearby) }
+            val missing = nodeClient.connectedNodes.await()
+                .filterNot { it.id in installed }
+                .map { WatchPresence.AppMissing(it.id, it.displayName) }
+            (installed.values + missing).sortedBy { it.watchName.lowercase() }
         }
-    }.getOrNull() ?: WatchPresence.NoWatch
+    }.getOrNull().orEmpty()
 
     /** Null when the watch is out of range, asleep past the timeout, or replied with garbage. */
     suspend fun request(nodeId: String, request: WatchRequest): WatchReply? = runCatching {

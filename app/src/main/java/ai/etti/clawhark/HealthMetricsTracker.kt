@@ -22,6 +22,7 @@ import androidx.health.services.client.data.DataTypeAvailability
 import androidx.health.services.client.data.DeltaDataType
 import androidx.health.services.client.data.HeartRateAccuracy
 import androidx.health.services.client.data.PassiveListenerConfig
+import androidx.health.services.client.data.UserActivityState
 import androidx.health.services.client.data.UserActivityInfo
 import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
@@ -52,7 +53,8 @@ internal fun passiveHealthMonitoringConfig(
     permissionPlan: HealthPermissionPlan,
     samsungContinuousHeartRateOwnsPrimary: Boolean = false,
     keepPassiveMovementEnabled: Boolean = true,
-    nonMicSensorTrackingEnabled: Boolean = true
+    nonMicSensorTrackingEnabled: Boolean = true,
+    sleepPauseEnabled: Boolean = false
 ): PassiveHealthMonitoringConfig {
     return PassiveHealthMonitoringConfig(
         heartRate = nonMicSensorTrackingEnabled &&
@@ -63,10 +65,9 @@ internal fun passiveHealthMonitoringConfig(
             permissionPlan.canTrackPassiveActivity &&
             RecorderBatteryLifePolicy.PASSIVE_DAILY_METRICS_ENABLED &&
             keepPassiveMovementEnabled,
-        userActivity = nonMicSensorTrackingEnabled &&
-            permissionPlan.canTrackPassiveActivity &&
-            RecorderBatteryLifePolicy.PASSIVE_USER_ACTIVITY_ENABLED &&
-            keepPassiveMovementEnabled
+        userActivity = permissionPlan.canTrackPassiveActivity &&
+            (sleepPauseEnabled || (nonMicSensorTrackingEnabled &&
+                RecorderBatteryLifePolicy.PASSIVE_USER_ACTIVITY_ENABLED && keepPassiveMovementEnabled))
     )
 }
 
@@ -238,7 +239,8 @@ internal fun heartbeatHrvRejectedEventAtMs(sensorTimestampNs: Long, atMs: Long):
 
 class HealthMetricsTracker(
     private val context: Context,
-    private val store: HealthMetricsStore
+    private val store: HealthMetricsStore,
+    private val onSleepStateChanged: (Boolean, Long?) -> Unit = { _, _ -> }
 ) {
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val heartbeatHrvAccumulator = HeartbeatHrvAccumulator()
@@ -395,6 +397,7 @@ class HealthMetricsTracker(
 
         override fun onRegistrationFailed(throwable: Throwable) {
             AppLog.e(TAG, "Passive health listener registration failed", throwable)
+            onSleepStateChanged(false, null)
             if (passiveHeartRateRequested) {
                 store.appendAvailability("passive_heart_rate", false, HEALTH_SOURCE_PASSIVE, throwable.message)
             }
@@ -414,19 +417,24 @@ class HealthMetricsTracker(
         }
 
         override fun onUserActivityInfoReceived(info: UserActivityInfo) {
+            if (!passiveActivityRequested) return
+            val atMs = info.stateChangeTime.toEpochMilli()
+            onSleepStateChanged(info.userActivityState == UserActivityState.USER_ACTIVITY_ASLEEP, atMs)
+            if (!runtimeAdaptiveBatteryPlan.keepPassiveMovementEnabled) return
             val state = info.userActivityState.name
             val exerciseType = info.exerciseInfo?.exerciseType?.name
             store.appendActivity(
                 state = state,
                 exerciseType = exerciseType,
                 source = HEALTH_SOURCE_PASSIVE,
-                atMs = info.stateChangeTime.toEpochMilli()
+                atMs = atMs
             )
             AppLog.i(TAG, "Health activity state=$state exercise=${exerciseType ?: "none"}")
         }
 
         override fun onPermissionLost() {
             AppLog.e(TAG, "Passive Health Services permission lost; refreshing health permission plan")
+            onSleepStateChanged(false, null)
             passiveHeartRateRequested = false
             passiveDailyMetricsRequested = false
             passiveActivityRequested = false
@@ -822,7 +830,7 @@ class HealthMetricsTracker(
     private fun applyChargingSensorSuppressionIfNeeded(): Boolean {
         if (runtimeAdaptiveBatteryPlan.nonMicSensorTrackingEnabled) return false
         stopVitalMonitoring()
-        clearPassiveMonitoring()
+        startPassiveMonitoring(healthPermissionPlan())
         samsungHealthSensorTracker.appendStoppedByPolicySnapshot(
             runtimeAdaptiveBatteryPlan.sensorSuppressionReason
         )
@@ -1091,12 +1099,11 @@ class HealthMetricsTracker(
         }
     }
 
+    fun refreshSleepPauseSubscription() {
+        if (running) startPassiveMonitoring(healthPermissionPlan())
+    }
+
     private fun startPassiveMonitoring(permissionPlan: HealthPermissionPlan) {
-        if (!runtimeAdaptiveBatteryPlan.nonMicSensorTrackingEnabled) {
-            clearPassiveMonitoring()
-            appendChargingSensorSuppressionAvailability()
-            return
-        }
         val samsungContinuousHeartRateOwnsPrimary =
             SamsungHealthSensorPolicy.isLikelySamsungDevice() &&
                 RecorderBatteryLifePolicy.CONTINUOUS_SAMSUNG_HEALTH_SENSOR_TRACKING_ENABLED &&
@@ -1106,7 +1113,8 @@ class HealthMetricsTracker(
             permissionPlan = permissionPlan,
             samsungContinuousHeartRateOwnsPrimary = samsungContinuousHeartRateOwnsPrimary,
             keepPassiveMovementEnabled = runtimeAdaptiveBatteryPlan.keepPassiveMovementEnabled,
-            nonMicSensorTrackingEnabled = runtimeAdaptiveBatteryPlan.nonMicSensorTrackingEnabled
+            nonMicSensorTrackingEnabled = runtimeAdaptiveBatteryPlan.nonMicSensorTrackingEnabled,
+            sleepPauseEnabled = RecorderSettings.pausesWhileAsleep(context)
         )
         val passiveDataTypes = mutableSetOf<DeltaDataType<*, *>>()
         if (passiveConfig.heartRate) {
@@ -1160,6 +1168,7 @@ class HealthMetricsTracker(
 
         passiveHeartRateRequested = passiveConfig.heartRate
         passiveDailyMetricsRequested = passiveConfig.dailyMetrics
+        if (passiveActivityRequested && !requestActivityInfo) onSleepStateChanged(false, null)
         passiveActivityRequested = passiveConfig.userActivity
 
         try {
@@ -1172,6 +1181,7 @@ class HealthMetricsTracker(
                 .setPassiveListenerCallback(config, passiveCallback)
         } catch (e: Exception) {
             AppLog.e(TAG, "Passive Health Services start failed", e)
+            onSleepStateChanged(false, null)
             if (passiveHeartRateRequested) {
                 store.appendAvailability("passive_heart_rate", false, HEALTH_SOURCE_PASSIVE, e.message)
             }
@@ -1206,6 +1216,7 @@ class HealthMetricsTracker(
 
     private fun clearPassiveMonitoring() {
         if (!passiveHeartRateRequested && !passiveDailyMetricsRequested && !passiveActivityRequested) return
+        if (passiveActivityRequested) onSleepStateChanged(false, null)
         passiveHeartRateRequested = false
         passiveDailyMetricsRequested = false
         passiveActivityRequested = false

@@ -25,6 +25,8 @@ import java.io.File
 class SettingsActivity : Activity() {
 
     private lateinit var recorderBtn: Button
+    private lateinit var pauseWhenNotWornBtn: Button
+    private lateinit var pauseWhileAsleepBtn: Button
     private lateinit var healthBtn: Button
     private lateinit var wifiOnlyBtn: Button
     private lateinit var driveStateText: TextView
@@ -38,6 +40,22 @@ class SettingsActivity : Activity() {
         AuthManager.init(this)
 
         recorderBtn = findViewById(R.id.recorderBtn)
+        pauseWhenNotWornBtn = findViewById<Button>(R.id.pauseWhenNotWornBtn).apply {
+            setOnClickListener {
+                RecorderSettings.setPauseWhenNotWorn(
+                    this@SettingsActivity, !RecorderSettings.pausesWhenNotWorn(this@SettingsActivity)
+                )
+                renderRecorder()
+            }
+        }
+        pauseWhileAsleepBtn = findViewById<Button>(R.id.pauseWhileAsleepBtn).apply {
+            setOnClickListener {
+                RecorderSettings.setPauseWhileAsleep(
+                    this@SettingsActivity, !RecorderSettings.pausesWhileAsleep(this@SettingsActivity)
+                )
+                renderRecorder()
+            }
+        }
         healthBtn = findViewById(R.id.healthBtn)
         wifiOnlyBtn = findViewById(R.id.wifiOnlyBtn)
         driveStateText = findViewById(R.id.driveStateText)
@@ -101,6 +119,16 @@ class SettingsActivity : Activity() {
     }
 
     private fun renderRecorder() {
+        pauseWhileAsleepBtn.text = if (RecorderSettings.pausesWhileAsleep(this)) {
+            "Pause mic while asleep: ON"
+        } else {
+            "Pause mic while asleep: OFF"
+        }
+        pauseWhenNotWornBtn.text = if (RecorderSettings.pausesWhenNotWorn(this)) {
+            "Watch swap pause: ON"
+        } else {
+            "Watch swap pause: OFF"
+        }
         recorderBtn.text = if (RecorderSettings.isRecorderEnabled(this)) {
             "Recorder: ON · hold to disable"
         } else {

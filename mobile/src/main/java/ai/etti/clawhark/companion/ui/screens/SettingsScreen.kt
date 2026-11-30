@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 fun SettingsScreen(
     state: UiState,
     onRecorder: (Boolean) -> Unit,
+    onPauseWhenNotWorn: (Boolean) -> Unit,
+    onSelectWatch: (String?) -> Unit,
+    onLinkWatchDrive: () -> Unit,
     onHealth: (Boolean) -> Unit,
     onWifiOnly: (Boolean) -> Unit,
     onDiagnosticsUpload: (Boolean) -> Unit,
@@ -53,7 +56,7 @@ fun SettingsScreen(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var confirmStop by remember { mutableStateOf(false) }
+    var confirmStop by remember(state.watch.nodeId) { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
     val live = state.watch.live
     val snap = state.watch.snapshot
@@ -65,7 +68,8 @@ fun SettingsScreen(
         Text("Settings", style = MaterialTheme.typography.displayMedium)
 
         Spacer(Modifier.height(28.dp))
-        Eyebrow("Watch")
+        Eyebrow(name)
+        WatchPicker(state, onSelectWatch)
         Spacer(Modifier.height(12.dp))
         Panel(padding = 0.dp) {
             if (live == null) {
@@ -87,6 +91,22 @@ fun SettingsScreen(
                 checked = snap?.recorderEnabled ?: false,
                 enabled = controllable
             ) { on -> if (on) onRecorder(true) else confirmStop = true }
+            if (snap?.pauseWhenNotWorn != null) {
+                Hairline()
+                ToggleRow(
+                    "Pause when switching watches",
+                    "Pauses on the charger, and off the wrist on watches with a wear sensor.",
+                    checked = snap.pauseWhenNotWorn == true,
+                    enabled = controllable,
+                    onChange = onPauseWhenNotWorn
+                )
+            }
+            if (state.drive.phoneLinked && live?.driveLinked == false && live.disclosureAccepted) {
+                Hairline()
+                TextButton(onClick = onLinkWatchDrive, enabled = controllable, modifier = Modifier.padding(8.dp)) {
+                    Text("Connect $name to this phone's Drive")
+                }
+            }
             Hairline()
             ToggleRow(
                 "Heart rate, stress and movement",

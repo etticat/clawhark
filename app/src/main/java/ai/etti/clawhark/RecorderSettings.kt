@@ -1,6 +1,7 @@
 package ai.etti.clawhark
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /**
  * User-configurable recorder settings, persisted in plain SharedPreferences.
@@ -12,6 +13,8 @@ import android.content.Context
  */
 object RecorderSettings {
     private const val PREFS = "recorder_settings"
+    internal const val KEY_PAUSE_WHILE_ASLEEP = "pause_while_asleep"
+    internal const val KEY_PAUSE_WHEN_NOT_WORN = "pause_when_not_worn"
     private const val KEY_RECORDER_ENABLED = "recorder_enabled"
     private const val KEY_UPLOAD_WIFI_ONLY = "upload_wifi_only"
     private const val KEY_DISCLOSURE_ACCEPTED = "disclosure_accepted"
@@ -47,6 +50,25 @@ object RecorderSettings {
 
     fun setRecorderEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_RECORDER_ENABLED, enabled).apply()
+    }
+
+    fun pausesWhileAsleep(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PAUSE_WHILE_ASLEEP, true)
+
+    fun setPauseWhileAsleep(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PAUSE_WHILE_ASLEEP, enabled).apply()
+    }
+
+    fun pausesWhenNotWorn(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PAUSE_WHEN_NOT_WORN, false)
+
+    fun setPauseWhenNotWorn(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PAUSE_WHEN_NOT_WORN, enabled).apply()
+    }
+
+    internal fun watchCaptureMode(context: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener, register: Boolean) {
+        if (register) prefs(context).registerOnSharedPreferenceChangeListener(listener)
+        else prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
     }
 
     fun isPhoneRelayEnabled(context: Context): Boolean {

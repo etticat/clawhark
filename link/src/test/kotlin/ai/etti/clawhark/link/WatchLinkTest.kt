@@ -15,6 +15,8 @@ class WatchLinkTest {
             WatchRequest.UpdateSettings(recorderEnabled = false),
             WatchRequest.UpdateSettings(healthMonitoringEnabled = true, uploadWifiOnly = false),
             WatchRequest.UpdateSettings(diagnosticsUploadEnabled = false),
+            WatchRequest.UpdateSettings(pauseWhenNotWorn = true),
+            WatchRequest.UpdateSettings(pauseWhenNotWorn = false),
             WatchRequest.UpdateSettings(phoneRelayEnabled = false, healthMonitoringEnabled = false),
             WatchRequest.LinkDrive("1//0abc-DEF_123"),
             WatchRequest.LinkDrive("1//0abc", "123-web.apps.googleusercontent.com", "GOCSPX-x"),
@@ -77,6 +79,8 @@ class WatchLinkTest {
         val snapshot = WatchSnapshot(
             appVersionName = "1.4.0",
             recorderEnabled = true,
+            pauseWhenNotWorn = true,
+            capturePauseReason = "charging",
             recording = true,
             recordingStartedMs = 1_700_000_000_000,
             pendingChunks = 3,

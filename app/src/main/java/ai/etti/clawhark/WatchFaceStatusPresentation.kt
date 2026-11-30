@@ -19,6 +19,7 @@ object WatchFaceStatusPresentation {
         dynamicCandidate: DynamicFaceState?
     ): ClawHarkPresentation {
         val normalDriveSummary = drivePayloadSummary(payload, nowMs)
+        capturePausedWarning(status)?.let { return it }
         micSilencedWarning(status)?.let { return it }
         audioReadRestartWarning(status)?.let { return it }
         recorderDisabledWarning(status)?.let { return it }
@@ -502,6 +503,26 @@ object WatchFaceStatusPresentation {
         )
     }
 
+    private fun capturePausedWarning(status: ClawHarkStatus): ClawHarkPresentation? {
+        if (status.recording || !status.recorderEnabled) return null
+        val detail = when (status.capturePauseReason) {
+            "charging" -> "Paused on the charger"
+            "off_wrist" -> "Paused off wrist"
+            "asleep" -> "Paused while asleep"
+            "checking_wrist" -> "Checking wrist detection"
+            else -> return null
+        }
+        return ClawHarkPresentation(
+            mode = "capture_paused",
+            title = "NOT RECORDING",
+            shortText = "PAUSED",
+            detailText = detail,
+            rangeValue = 0f,
+            warning = true,
+            evidence = listOf(detail)
+        )
+    }
+
     private fun recorderStoppedWarning(status: ClawHarkStatus): ClawHarkPresentation? {
         if (!status.recorderEnabled || status.recording || status.audioReadRestartInFlight) return null
 
@@ -512,7 +533,7 @@ object WatchFaceStatusPresentation {
         )
         return ClawHarkPresentation(
             mode = "recorder_stopped",
-            title = "Recorder stopped",
+            title = "NOT RECORDING",
             shortText = "REC?",
             detailText = evidence.joinToString("\n"),
             rangeValue = 15f,

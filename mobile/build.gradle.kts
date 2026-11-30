@@ -20,17 +20,17 @@ val hasReleaseKeystore = keystorePropertiesFile.exists() &&
 
 android {
     namespace = "ai.etti.clawhark.companion"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Must equal the watch app's applicationId (Data Layer + Play Store pairing).
         applicationId = "ai.etti.clawhark"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // Play requires unique versionCodes across the phone and watch artifacts of one
         // package. Phone = 1_000_000 + the watch versionCode it ships alongside.
-        versionCode = 1_000_026
-        versionName = "1.3.0"
+        versionCode = 1_000_027
+        versionName = "1.4.0"
     }
 
     // The phone reuses the watch's OAuth client: `drive.file` access is per client, so a

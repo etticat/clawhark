@@ -18,6 +18,9 @@ import ai.etti.clawhark.link.WatchSnapshot
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +69,8 @@ data class UiState(
     val onboardingDone: Boolean = false,
     val oauthConfigured: Boolean = true,
     val watch: WatchUi = WatchUi(),
+    val watches: List<WatchUi> = emptyList(),
+    val pinnedWatchId: String? = null,
     val drive: DriveUi = DriveUi(),
     val linkFlow: LinkFlow? = null,
     val fastFaceUpdates: Boolean = true,
@@ -98,9 +103,20 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(
         UiState(
             onboardingDone = prefs.onboardingDone,
+            pinnedWatchId = prefs.pinnedWatchId,
+            watches = prefs.knownWatches.map { (id, name) ->
+                WatchUi(
+                    stage = WatchStage.Installed,
+                    name = name,
+                    nodeId = id,
+                    snapshot = prefs.lastSnapshot.takeIf { prefs.lastWatchId == id },
+                    snapshotAtMs = if (prefs.lastWatchId == id) prefs.lastSnapshotAtMs else 0L
+                )
+            },
             oauthConfigured = auth.config != null,
             watch = WatchUi(
                 name = prefs.lastWatchName,
+                nodeId = prefs.lastWatchId,
                 snapshot = prefs.lastSnapshot,
                 snapshotAtMs = prefs.lastSnapshotAtMs
             ),
@@ -138,66 +154,93 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var lastPresenceLogged: String? = null
     private var lastSnapshotLogged: String? = null
+    private var lastWatchRoster: List<Pair<WatchStage, Boolean>>? = null
 
-    /** Log state changes, not every 30-second poll. */
-    private fun logPresence(presence: WatchPresence) {
-        val summary = when (presence) {
-            WatchPresence.NoWatch -> "no watch connected"
-            is WatchPresence.AppMissing -> "watch '${presence.watchName}' (${presence.nodeId}) connected, ClawHark not answering"
-            is WatchPresence.Installed -> "ClawHark on '${presence.watchName}' (${presence.nodeId}) nearby=${presence.nearby}"
-        }
-        if (summary != lastPresenceLogged) {
-            lastPresenceLogged = summary
-            PhoneLog.i(TAG, "watch presence: $summary")
+    fun selectWatch(nodeId: String?) {
+        if (_state.value.busy != null) return
+        prefs.pinnedWatchId = nodeId
+        _state.update { state ->
+            val selected = selectDisplayedWatch(state.watches, nodeId, state.watch.nodeId) ?: state.watch
+            state.copy(watch = selected, pinnedWatchId = nodeId, installSentToWatch = false)
         }
     }
 
     private suspend fun refreshWatch() {
-        val presence = watch.presence()
-        logPresence(presence)
-        when (presence) {
-            WatchPresence.NoWatch -> _state.update {
-                it.copy(watch = it.watch.copy(stage = WatchStage.NoWatch, nodeId = null, reachable = false))
-            }
-            is WatchPresence.AppMissing -> _state.update {
-                it.copy(
-                    watch = WatchUi(stage = WatchStage.AppMissing, name = presence.watchName, nodeId = presence.nodeId)
-                )
-            }
-            is WatchPresence.Installed -> {
-                prefs.lastWatchName = presence.watchName
-                _state.update {
-                    it.copy(
-                        watch = it.watch.copy(
-                            stage = WatchStage.Installed,
-                            name = presence.watchName,
-                            nodeId = presence.nodeId
-                        )
+        val discovered = watch.watches()
+        val before = _state.value
+        val previous = (listOf(before.watch) + before.watches).mapNotNull { item -> item.nodeId?.let { it to item } }.toMap()
+        val statuses = coroutineScope {
+            discovered.filterIsInstance<WatchPresence.Installed>().map { presence ->
+                async { presence.nodeId to watch.request(presence.nodeId, WatchRequest.GetStatus) }
+            }.awaitAll().toMap()
+        }
+        val now = System.currentTimeMillis()
+        val current = discovered.map { presence ->
+            when (presence) {
+                is WatchPresence.AppMissing -> WatchUi(WatchStage.AppMissing, presence.watchName, presence.nodeId)
+                is WatchPresence.Installed -> {
+                    val snapshot = statuses[presence.nodeId]?.snapshot
+                    val old = previous[presence.nodeId]
+                    WatchUi(
+                        stage = WatchStage.Installed,
+                        name = presence.watchName,
+                        nodeId = presence.nodeId,
+                        snapshot = snapshot ?: old?.snapshot,
+                        reachable = snapshot != null,
+                        snapshotAtMs = if (snapshot != null) now else old?.snapshotAtMs ?: 0L
                     )
                 }
-                val pendingToken = auth.refreshToken.takeIf { prefs.driveHandoffPending }
-                val reply = if (pendingToken != null) {
-                    watch.request(presence.nodeId, linkDriveRequest(pendingToken))?.also {
-                        PhoneLog.i(TAG, "queued Drive hand-off to watch: ok=${it.ok} note=${it.note}")
-                        if (it.ok) {
-                            prefs.driveHandoffPending = false
-                            _state.update { s ->
-                                s.copy(
-                                    drive = s.drive.copy(handoffPending = false),
-                                    message = "Drive connection sent to your watch."
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    watch.request(presence.nodeId, WatchRequest.GetStatus)
-                }
-                applyReply(reply)
-                adoptWatchDriveLinkIfNeeded(presence.nodeId, reply)
             }
         }
+        val knownIds = current.mapNotNull { it.nodeId }.toSet()
+        val watches = current + previous.values.filter { it.stage == WatchStage.Installed && it.nodeId !in knownIds }
+            .map { it.copy(reachable = false) }
+        val roster = watches.map { it.stage to it.reachable }
+        if (roster != lastWatchRoster) {
+            lastWatchRoster = roster
+            PhoneLog.i(TAG, "watch roster: ${roster.size} found, ${roster.count { it.second }} answering")
+        }
+        prefs.knownWatches = watches.filter { it.stage == WatchStage.Installed && it.nodeId != null }
+            .associate { requireNotNull(it.nodeId) to (it.name ?: "Watch") }
+        _state.update { state ->
+            // A refresh that started before an explicit operation must not retarget its controls.
+            if (state.busy != null || before.busy != null) state
+            else {
+                val selected = selectDisplayedWatch(watches, state.pinnedWatchId, state.watch.nodeId)
+                    ?: WatchUi(stage = WatchStage.NoWatch)
+                state.copy(watch = selected, watches = watches,
+                    installSentToWatch = state.installSentToWatch && selected.nodeId == state.watch.nodeId)
+            }
+        }
+
+        val selected = _state.value.watch
+        if (_state.value.busy != null) return
+        if (selected.reachable) cacheWatch(selected)
+        val pendingToken = auth.refreshToken.takeIf { prefs.driveHandoffPending }
+        if (pendingToken != null) {
+            val target = prefs.driveHandoffWatchId ?: selected.nodeId ?: return
+            if (statuses[target]?.snapshot == null) return
+            prefs.driveHandoffWatchId = target
+            val reply = watch.request(target, linkDriveRequest(pendingToken))
+            if (reply?.ok == true) {
+                prefs.driveHandoffPending = false
+                prefs.driveHandoffWatchId = null
+                applyReply(target, reply)
+                _state.update { it.copy(drive = it.drive.copy(handoffPending = false)) }
+            }
+        } else {
+            val linked = (listOfNotNull(selected.nodeId) + statuses.keys)
+                .firstOrNull { statuses[it]?.snapshot?.driveLinked == true } ?: return
+            adoptWatchDriveLinkIfNeeded(linked, statuses[linked])
+        }
+    }
+
+    private fun cacheWatch(item: WatchUi) {
+        prefs.lastWatchId = item.nodeId
+        prefs.lastWatchName = item.name
+        prefs.lastSnapshot = item.snapshot
+        prefs.lastSnapshotAtMs = item.snapshotAtMs
     }
 
     private var lastDriveLogged: String? = null
@@ -241,14 +284,14 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun applyReply(reply: WatchReply?) {
+    private fun applyReply(nodeId: String, reply: WatchReply?) {
         val snapshot = reply?.snapshot
         if (snapshot == null) {
             if (lastSnapshotLogged != "unreachable") {
                 lastSnapshotLogged = "unreachable"
                 PhoneLog.w(TAG, "watch did not answer (reply=${if (reply == null) "none/timeout" else "ok=${reply.ok} note=${reply.note}"})")
             }
-            _state.update { it.copy(watch = it.watch.copy(reachable = false)) }
+            updateWatch(nodeId) { it.copy(reachable = false) }
             return
         }
         val summary = "v=${snapshot.appVersionName} enabled=${snapshot.recorderEnabled} recording=${snapshot.recording} " +
@@ -260,10 +303,16 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             PhoneLog.i(TAG, "watch status: $summary pending=${snapshot.pendingChunks} battery=${snapshot.batteryLevel}")
         }
         val now = System.currentTimeMillis()
-        prefs.lastSnapshot = snapshot
-        prefs.lastSnapshotAtMs = now
-        _state.update {
-            it.copy(watch = it.watch.copy(snapshot = snapshot, reachable = true, snapshotAtMs = now))
+        updateWatch(nodeId) { it.copy(snapshot = snapshot, reachable = true, snapshotAtMs = now) }
+        _state.value.watch.takeIf { it.nodeId == nodeId }?.let(::cacheWatch)
+    }
+
+    private fun updateWatch(nodeId: String, update: (WatchUi) -> WatchUi) {
+        _state.update { state ->
+            state.copy(
+                watch = if (state.watch.nodeId == nodeId) update(state.watch) else state.watch,
+                watches = state.watches.map { if (it.nodeId == nodeId) update(it) else it }
+            )
         }
     }
 
@@ -276,6 +325,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             demoApply(request)
             return
         }
+        if (_state.value.busy != null) return
         val nodeId = _state.value.watch.nodeId
         if (nodeId == null) {
             say("Your watch isn't connected right now.")
@@ -288,18 +338,24 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             PhoneLog.i(TAG, "watch op '$name' (${request::class.simpleName}): " +
                 (reply?.let { "ok=${it.ok} note=${it.note}" } ?: "no reply"))
             if (reply == null) {
+                updateWatch(nodeId) { it.copy(reachable = false) }
                 _state.update {
                     it.copy(
                         busy = null,
-                        watch = it.watch.copy(reachable = false),
                         message = "Your watch didn't answer. Keep it nearby and try again."
                     )
                 }
                 return@launch
             }
-            applyReply(reply)
+            applyReply(nodeId, reply)
             _state.update { it.copy(busy = null, message = onDone(reply) ?: it.message) }
         }
+    }
+
+    fun setPauseWhenNotWorn(enabled: Boolean) = watchOp(
+        "wear pause", WatchRequest.UpdateSettings(pauseWhenNotWorn = enabled)
+    ) { reply ->
+        if (reply.ok) null else "Update ClawHark on this watch to use automatic pause."
     }
 
     fun setRecorderEnabled(enabled: Boolean) = watchOp(
@@ -390,6 +446,14 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
      * Normal Google sign-in when this build has the clients for it; otherwise the
      * device-code flow the watch uses (kept so forks without those clients still work).
      */
+    fun linkDriveToSelectedWatch() {
+        val token = auth.refreshToken ?: return
+        watchOp("drive", linkDriveRequest(token)) { reply ->
+            if (reply.ok && reply.snapshot?.driveLinked == true) "Drive connected on this watch."
+            else "Drive didn't link on this watch."
+        }
+    }
+
     fun startDriveLink() {
         if (linkJob?.isActive == true || _state.value.linkFlow is LinkFlow.GoogleSignIn) return
         val webClientId = auth.config?.webClientId
@@ -487,8 +551,9 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         // the watch has already handed over.
         RecorderUploads.kick(getApplication())
         RelayWorker.kick(getApplication())
-        prefs.driveHandoffPending = true
         val nodeId = _state.value.watch.nodeId
+        prefs.driveHandoffWatchId = nodeId
+        prefs.driveHandoffPending = true
         val reply = nodeId?.let { watch.request(it, linkDriveRequest(token)) }
         val sent = reply?.ok == true
         PhoneLog.i(TAG, "drive link: approved on phone (issuer=${if (auth.issuingClient != null) "web client" else "device client"}); " +
@@ -499,7 +564,8 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             })
         if (sent) {
             prefs.driveHandoffPending = false
-            applyReply(reply)
+            prefs.driveHandoffWatchId = null
+            nodeId?.let { applyReply(it, reply) }
         }
         _state.update {
             it.copy(
@@ -540,17 +606,25 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(busy = "drive") }
             prefs.driveHandoffPending = false
-            val nodeId = _state.value.watch.nodeId
-            val reply = nodeId?.let { watch.request(it, WatchRequest.UnlinkDrive) }
-            PhoneLog.i(TAG, "drive disconnect requested by user; watch unlink: " +
-                (reply?.let { "ok=${it.ok}" } ?: if (nodeId == null) "no watch" else "no reply"))
-            if (reply != null) applyReply(reply)
+            prefs.driveHandoffWatchId = null
+            val state = _state.value
+            val installed = (state.watches + state.watch).filter { it.stage == WatchStage.Installed }
+                .mapNotNull { it.nodeId }.distinct()
+            val unlinked = coroutineScope {
+                installed.map { nodeId ->
+                    async {
+                        val reply = watch.request(nodeId, WatchRequest.UnlinkDrive)
+                        applyReply(nodeId, reply)
+                        reply?.ok == true
+                    }
+                }.awaitAll().all { it }
+            }
             auth.revokeAndForget()
             _state.update {
                 it.copy(
                     busy = null,
                     drive = DriveUi(),
-                    message = if (reply?.ok == true || nodeId == null) {
+                    message = if (unlinked) {
                         "Drive disconnected. Your files stay in your Drive."
                     } else {
                         "Drive access revoked. Your watch will notice on its next upload."

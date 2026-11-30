@@ -369,6 +369,7 @@ data class ClawHarkStatus(
     val healthServicesMeasureDataTypes: List<String> = emptyList(),
     val healthServicesPassiveDataTypes: List<String> = emptyList(),
     val extendedHealthFields: StatusExtendedHealthFields = StatusExtendedHealthFields(),
+    val capturePauseReason: String? = null,
     val timestampMs: Long = 0L
 ) {
     val uploadsSucceeded: Int
@@ -2018,6 +2019,7 @@ data class ClawHarkStatus(
                     passiveHeartRateAvailabilitySource = json.optCleanString("passive_heart_rate_availability_source"),
                     passiveHeartRateAvailabilityReason = json.optCleanString("passive_heart_rate_availability_reason")
                 ),
+                capturePauseReason = json.optCleanString("capture_pause_reason"),
                 timestampMs = json.optNonNegativeLongOrNull("timestamp_ms") ?: 0L
             )
         }

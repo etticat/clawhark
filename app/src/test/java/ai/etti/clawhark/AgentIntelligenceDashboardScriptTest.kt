@@ -1747,17 +1747,17 @@ class AgentIntelligenceDashboardScriptTest {
             .put(
                 "latest",
                 JSONObject()
-                    .put("app_version_name", "1.3.0")
-                    .put("app_version_code", 26)
-                    .put("watchface_version_name", "1.3.0")
-                    .put("watchface_version_code", 26)
+                    .put("app_version_name", "1.4.0")
+                    .put("app_version_code", 27)
+                    .put("watchface_version_name", "1.4.0")
+                    .put("watchface_version_code", 27)
                     .put("watchface_version_aligned", true)
             )
             .put(
                 "expected",
                 JSONObject()
-                    .put("app", JSONObject().put("version_name", "1.3.0").put("version_code", 26))
-                    .put("watchface", JSONObject().put("version_name", "1.3.0").put("version_code", 26))
+                    .put("app", JSONObject().put("version_name", "1.4.0").put("version_code", 27))
+                    .put("watchface", JSONObject().put("version_name", "1.4.0").put("version_code", 27))
             )
     }
 
@@ -1819,9 +1819,9 @@ class AgentIntelligenceDashboardScriptTest {
             .put(
                 "blockers",
                 JSONArray()
-                    .put("app_version_name_stale:1.2.18!=1.3.0")
+                    .put("app_version_name_stale:1.2.18!=1.4.0")
                     .put("app_version_code_stale:22!=25")
-                    .put("watchface_version_name_stale:1.2.18!=1.3.0")
+                    .put("watchface_version_name_stale:1.2.18!=1.4.0")
                     .put("watchface_version_code_stale:22!=25")
             )
     }

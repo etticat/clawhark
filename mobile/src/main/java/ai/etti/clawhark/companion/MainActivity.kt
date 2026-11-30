@@ -314,6 +314,7 @@ private fun CompanionRoot(
                 TAB_WATCH -> HomeScreen(
                     state = state,
                     onRefresh = { viewModel.refresh(userInitiated = true) },
+                    onSelectWatch = viewModel::selectWatch,
                     onInstallOnWatch = viewModel::installOnWatch,
                     onConnectDrive = viewModel::startDriveLink,
                     onUploadNow = viewModel::uploadNow,
@@ -338,6 +339,9 @@ private fun CompanionRoot(
                 else -> SettingsScreen(
                     state = state,
                     onRecorder = viewModel::setRecorderEnabled,
+                    onPauseWhenNotWorn = viewModel::setPauseWhenNotWorn,
+                    onSelectWatch = viewModel::selectWatch,
+                    onLinkWatchDrive = viewModel::linkDriveToSelectedWatch,
                     onHealth = viewModel::setHealthMonitoring,
                     onWifiOnly = viewModel::setUploadWifiOnly,
                     onDiagnosticsUpload = viewModel::setDiagnosticsUpload,

@@ -695,13 +695,13 @@ class AgentFeedbackPacketScriptTest {
                     .put(
                         "expected",
                         JSONObject()
-                            .put("app", JSONObject().put("version_name", "1.3.0").put("version_code", 26))
-                            .put("watchface", JSONObject().put("version_name", "1.3.0").put("version_code", 26))
+                            .put("app", JSONObject().put("version_name", "1.4.0").put("version_code", 27))
+                            .put("watchface", JSONObject().put("version_name", "1.4.0").put("version_code", 27))
                     )
                     .put(
                         "blockers",
                         JSONArray()
-                            .put("app_version_name_stale:1.2.18!=1.3.0")
+                            .put("app_version_name_stale:1.2.18!=1.4.0")
                             .put("app_version_code_stale:22!=25")
                     )
             )

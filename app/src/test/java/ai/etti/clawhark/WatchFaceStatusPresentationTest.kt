@@ -1966,6 +1966,27 @@ class WatchFaceStatusPresentationTest {
     }
 
     @Test
+    fun swappingShowsNotRecordingOverOtherFaceContent() {
+        val cases = mapOf(
+            "charging" to "Paused on the charger",
+            "off_wrist" to "Paused off wrist",
+            "checking_wrist" to "Checking wrist detection",
+            "asleep" to "Paused while asleep"
+        )
+        for ((reason, detail) in cases) {
+            val status = ClawHarkStatus(recording = false, pendingChunks = 0, capturePauseReason = reason)
+            val presentation = WatchFaceStatusPresentation.select(
+                status,
+                AgentFacePayload(headline = "Agent message", message = "Keep visible", watchFaceLines = listOf("One", "Two", "Three")),
+                nowMs = 100_000L
+            )
+            assertEquals("capture_paused", presentation.mode)
+            assertEquals("NOT RECORDING", WatchFaceCenterText.title(presentation))
+            assertTrue(WatchFaceCenterText.body(presentation).contains(detail))
+        }
+    }
+
+    @Test
     fun recorderStoppedWarningOverridesNormalDrivePayload() {
         val presentation = WatchFaceStatusPresentation.select(
             status = ClawHarkStatus(
@@ -1987,12 +2008,12 @@ class WatchFaceStatusPresentationTest {
         )
 
         assertEquals("recorder_stopped", presentation.mode)
-        assertEquals("Recorder stopped", presentation.title)
+        assertEquals("NOT RECORDING", presentation.title)
         assertEquals("REC?", presentation.shortText)
         assertTrue(presentation.warning)
         assertEquals(
             listOf(
-                "Recorder stopped",
+                "NOT RECORDING",
                 "Watchface is re-arming",
                 "Recorder setting is enabled",
                 "Check mic if it sticks"
@@ -2031,7 +2052,7 @@ class WatchFaceStatusPresentationTest {
         assertEquals("heart_rate_critical", decision.dynamicCandidate!!.mode)
         assertNull(decision.selectedDynamicFace)
         assertEquals("recorder_stopped", presentation.mode)
-        assertEquals("Recorder stopped", presentation.title)
+        assertEquals("NOT RECORDING", presentation.title)
         assertFalse(presentation.detailText.contains("HR 124"))
         assertFalse(presentation.detailText.contains("STR 88"))
     }

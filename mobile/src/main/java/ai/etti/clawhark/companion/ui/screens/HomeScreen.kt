@@ -89,6 +89,15 @@ private fun dialCopy(state: UiState, nowMs: Long): DialCopy {
                 if (snap.recordingStartedMs > 0) compactDuration(nowMs - snap.recordingStartedMs) else "Live",
                 "on $name"
             )
+            snap.capturePauseReason != null -> DialCopy(
+                DialMode.Idle, "Mic paused", Ink.TextDim, "Paused",
+                when (snap.capturePauseReason) {
+                    "charging" -> "$name is on its charger"
+                    "off_wrist" -> "$name is off wrist"
+                    "asleep" -> "Paused while asleep"
+                    else -> "$name is checking whether it's being worn"
+                }
+            )
             else -> DialCopy(DialMode.Idle, "Mic paused", Ink.Warn, "Paused", "Open ClawHark on $name to resume")
         }
     }
@@ -98,6 +107,7 @@ private fun dialCopy(state: UiState, nowMs: Long): DialCopy {
 fun HomeScreen(
     state: UiState,
     onRefresh: () -> Unit,
+    onSelectWatch: (String?) -> Unit,
     onInstallOnWatch: () -> Unit,
     onConnectDrive: () -> Unit,
     onUploadNow: () -> Unit,
@@ -128,6 +138,8 @@ fun HomeScreen(
                 }
             }
         }
+
+        WatchPicker(state, onSelectWatch)
 
         WatchDial(copy.mode, Modifier.padding(top = 4.dp).widthIn(max = 300.dp).fillMaxWidth(0.82f)) {
             StatusLabel(copy.label, copy.labelColor, live = copy.mode == DialMode.Live)

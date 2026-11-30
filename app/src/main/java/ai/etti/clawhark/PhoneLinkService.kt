@@ -67,7 +67,9 @@ class PhoneLinkService : WearableListenerService() {
                 watchfaceInstalled = runCatching {
                     context.packageManager.getPackageInfo(WATCHFACE_PACKAGE, 0)
                 }.isSuccess,
-                statusTimestampMs = status?.timestampMs ?: 0L
+                statusTimestampMs = status?.timestampMs ?: 0L,
+                pauseWhenNotWorn = RecorderSettings.pausesWhenNotWorn(context),
+                capturePauseReason = status?.capturePauseReason
             )
         }
 
@@ -129,6 +131,10 @@ class PhoneLinkService : WearableListenerService() {
         override fun setPhoneRelay(enabled: Boolean) {
             AppLog.w(TAG, "Phone companion turned the recording relay ${if (enabled) "on" else "off"}")
             RecorderSettings.setPhoneRelayEnabled(context, enabled)
+        }
+
+        override fun setPauseWhenNotWorn(enabled: Boolean) {
+            RecorderSettings.setPauseWhenNotWorn(context, enabled)
         }
 
         override fun adoptDriveToken(refreshToken: String, clientId: String?, clientSecret: String?) {

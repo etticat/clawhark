@@ -4104,11 +4104,11 @@ class RecorderConfigurationTest {
         assertTrue(serviceSource.contains("writeBridgeStatus(\"stop-rejected-always-on\")"))
         assertTrue(layout.indexOf("reconnectDriveBtn") < layout.indexOf("toggleBtn"))
         assertTrue(layout.contains("Recorder ON · Settings"))
-        assertTrue(buildFile.contains("targetSdk = 34"))
-        assertTrue(watchfaceBuildFile.contains("versionCode = 26"))
-        assertTrue(watchfaceBuildFile.contains("versionName = \"1.3.0\""))
-        assertTrue(buildFile.contains("versionCode = 26"))
-        assertTrue(buildFile.contains("versionName = \"1.3.0\""))
+        assertTrue(buildFile.contains("targetSdk = 35"))
+        assertTrue(watchfaceBuildFile.contains("versionCode = 27"))
+        assertTrue(watchfaceBuildFile.contains("versionName = \"1.4.0\""))
+        assertTrue(buildFile.contains("versionCode = 27"))
+        assertTrue(buildFile.contains("versionName = \"1.4.0\""))
     }
 
     @Test
@@ -10820,7 +10820,7 @@ class RecorderConfigurationTest {
                 #!/usr/bin/env bash
                 if [[ "${'$'}*" == *"dump badging"* ]]; then
                   cat <<'BADGING'
-                package: name='ai.etti.clawhark' versionCode='25' versionName='1.3.0'
+                package: name='ai.etti.clawhark' versionCode='25' versionName='1.4.0'
                 application-label:'ClawHark'
                 application: label='ClawHark' icon='res/mipmap-mdpi-v4/ic_launcher.png'
                 launchable-activity: name='ai.etti.clawhark.MainActivity' label='ClawHark' icon='res/mipmap-mdpi-v4/ic_launcher.png'
@@ -11001,11 +11001,11 @@ class RecorderConfigurationTest {
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys package ai.etti.clawhark.face"* ]]; then
-              printf "Package [ai.etti.clawhark.face] versionCode=26 versionName=1.3.0\n"
+              printf "Package [ai.etti.clawhark.face] versionCode=27 versionName=1.4.0\n"
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys package ai.etti.clawhark"* ]]; then
-              printf "Package [ai.etti.clawhark] versionCode=26 versionName=1.3.0\n"
+              printf "Package [ai.etti.clawhark] versionCode=27 versionName=1.4.0\n"
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys wallpaper"* ]]; then

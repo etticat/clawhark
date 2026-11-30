@@ -13,7 +13,7 @@
   <a href="https://play.google.com/store/apps/details?id=ai.etti.clawhark"><img src="https://img.shields.io/badge/Google%20Play-Download-red.svg?logo=google-play" alt="Google Play" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-red.svg" alt="MIT License" /></a>
   <a href="https://developer.android.com/wear"><img src="https://img.shields.io/badge/platform-Wear%20OS%204%2B-green.svg" alt="Wear OS 4+" /></a>
-  <img src="https://img.shields.io/badge/version-1.3.0-blue.svg" alt="Version 1.3.0" />
+  <img src="https://img.shields.io/badge/version-1.4.0-blue.svg" alt="Version 1.4.0" />
 </p>
 
 <p align="center">
@@ -109,6 +109,8 @@ Optional extras:
 ClawHark is a working personal project being opened up, not a finished product. Be aware:
 
 - **Tested hardware.** Day-to-day use is on a Pixel Watch 3 and a Pixel 9. Other Wear OS watches should work; [docs/SUPPORTED_DEVICES.md](docs/SUPPORTED_DEVICES.md) has the detail.
+- **Swap between watches.** Pair each watch to the same phone using its own setup app and install ClawHark on both. Use the watch selector on the companion's Watch and Settings tabs. Automatic follows the watch reporting live recording. Select either watch to change its settings or link it to the phone's Drive. Enable **Pause when switching watches** on each watch to stop its microphone on the charger, with off-wrist pause where the watch exposes a compatible wear sensor. Without that sensor, put the idle watch on its charger or turn its recorder off. Existing recordings remain eligible for upload while capture is paused.
+- **Pause mic while asleep.** This is on by default and can be changed in ClawHark Settings on the watch. It pauses on a Wear OS sleep update and resumes after a wake update if the watch can record. The watch needs activity recognition permission for this signal. Broader ClawHark health monitoring can stay off. Sleep detection and delivery can lag, and a watch that does not report sleep will continue recording.
 - **Phone calls are not recorded.** Android does not let ordinary apps capture call audio. The phone recorder pauses when a call silences the microphone, says so in a persistent notification, and resumes by itself afterwards.
 - **Recording other people has legal consequences.** Many places require the consent of everyone in a conversation. That is your responsibility.
 - **Health signals are wellness estimates,** not medical measurements.

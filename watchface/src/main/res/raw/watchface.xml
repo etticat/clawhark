@@ -46,10 +46,22 @@
             <!-- Bottom line: heart rate (left), battery (centre), stress (right). Heart rate
                  and stress disappear entirely when health sensing is off, leaving only the
                  battery. Everything between the time and this line belongs to the text. -->
-            <Condition name="BatteryLow">
+            <Condition name="BatteryStatus">
                 <Expressions>
+                    <Expression name="battery_charging"><![CDATA[[BATTERY_CHARGING_STATUS]]]></Expression>
                     <Expression name="battery_low"><![CDATA[[BATTERY_IS_LOW]]]></Expression>
                 </Expressions>
+                <Compare expression="battery_charging">
+                    <PartText x="181" y="392" width="88" height="28" name="BatteryCharging">
+                        <Text align="CENTER" ellipsis="FALSE" maxLines="1" isAutoSize="TRUE">
+                            <Font family="SYNC_TO_DEVICE" size="18" color="#ffffffff">
+                                <Template><![CDATA[⚡ %d%%]]>
+                                    <Parameter expression="[BATTERY_PERCENT]" />
+                                </Template>
+                            </Font>
+                        </Text>
+                    </PartText>
+                </Compare>
                 <Compare expression="battery_low">
                     <PartText x="181" y="392" width="88" height="28" name="BatteryLowText">
                         <Text align="CENTER" ellipsis="FALSE" maxLines="1" isAutoSize="TRUE">

@@ -59,6 +59,46 @@
             android:textColor="#AFAFAF"
             android:textSize="10sp" />
 
+        <Button
+            android:id="@+id/pauseWhenNotWornBtn"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/secondary_button"
+            android:text="Watch swap pause: OFF"
+            android:textAllCaps="false"
+            android:textColor="#EAF6FF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="Pause on the charger, or off wrist on supported watches."
+            android:textColor="#AFAFAF"
+            android:textSize="10sp" />
+
+        <Button
+            android:id="@+id/pauseWhileAsleepBtn"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/secondary_button"
+            android:text="Pause mic while asleep: ON"
+            android:textAllCaps="false"
+            android:textColor="#EAF6FF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="Uses the watch's sleep and wake signals. Requires activity recognition."
+            android:textColor="#AFAFAF"
+            android:textSize="10sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
