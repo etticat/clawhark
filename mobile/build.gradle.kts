@@ -28,8 +28,9 @@ android {
         minSdk = 26
         targetSdk = 36
         // Play requires unique versionCodes across the phone and watch artifacts of one
-        // package. Phone = 1_000_000 + the watch versionCode it ships alongside.
-        versionCode = 1_000_027
+        // package. Phone = 1_000_000 + the watch versionCode it ships alongside (+1 for a
+        // phone-only rebuild of the same release, as 1.4.0 needed).
+        versionCode = 1_000_028
         versionName = "1.4.0"
     }
 
@@ -49,7 +50,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Instant watch-face updates through a connected-device foreground service.
+            buildConfigField("boolean", "FACE_WATCH_SERVICE", "true")
+        }
         release {
+            // Play builds rely on the 15-minute FaceWatchWorker instead: a service that polls
+            // Drive does not fit Play's connectedDevice foreground-service definition.
+            buildConfigField("boolean", "FACE_WATCH_SERVICE", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

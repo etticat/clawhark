@@ -1,5 +1,7 @@
 package ai.etti.clawhark.companion.face
 
+import android.annotation.SuppressLint
+import ai.etti.clawhark.companion.BuildConfig
 import ai.etti.clawhark.companion.MainActivity
 import ai.etti.clawhark.companion.PhoneLog
 import ai.etti.clawhark.companion.R
@@ -49,7 +51,7 @@ class FaceWatchService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!CompanionPrefs(this).fastFaceUpdates) {
+        if (!BuildConfig.FACE_WATCH_SERVICE || !CompanionPrefs(this).fastFaceUpdates) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -84,6 +86,8 @@ class FaceWatchService : Service() {
         stopSelf()
     }
 
+    // Declared connectedDevice in the debug manifest; release builds remove the service and never start it (BuildConfig.FACE_WATCH_SERVICE).
+    @SuppressLint("ForegroundServiceType")
     private fun enterForeground(): Boolean = try {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -126,7 +130,7 @@ class FaceWatchService : Service() {
         fun sync(context: Context) {
             val app = context.applicationContext
             val intent = Intent(app, FaceWatchService::class.java)
-            if (CompanionPrefs(app).fastFaceUpdates && DriveAuth(app).isLinked) {
+            if (BuildConfig.FACE_WATCH_SERVICE && CompanionPrefs(app).fastFaceUpdates && DriveAuth(app).isLinked) {
                 runCatching { ContextCompat.startForegroundService(app, intent) }
                     .onFailure { PhoneLog.w(TAG, "start refused: ${it.javaClass.simpleName}") }
             } else {

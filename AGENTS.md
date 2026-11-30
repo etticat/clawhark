@@ -1,7 +1,7 @@
 # ClawHark - Definitive Reference
 
 > Last updated: 2026-11-12
-> Package: `ai.etti.clawhark` | Watch version: 1.4.0 (versionCode 27) | Phone companion versionCode: 1000027
+> Package: `ai.etti.clawhark` | Watch version: 1.4.0 (versionCode 27) | Phone companion versionCode: 1000028
 > Play Store package: `ai.etti.clawhark`
 
 ## What ClawHark Is
@@ -33,7 +33,7 @@ Phone companion: `mobile/src/main/java/ai/etti/clawhark/companion/` (Jetpack Com
 - `recorder/` (phone) - emergency phone recorder for when the watch is unavailable: foreground mic service, crash-safe ADTS `.aac` chunks named `chunk_<ts>_phone.aac`, uploaded to the same `ClawHark/` root. It does not and cannot record phone calls; it marks the gap and resumes.
 - Recording relay: with the phone nearby, the watch hands finished recordings to it over the Data Layer instead of uploading itself (`PhoneRelay.kt`, `RelayAacEncoder.kt` on the watch; `relay/` on the phone; wire format in `link/RelayLink.kt`). The watch compresses first with the lean encoder (raw is 58 MB per chunk and Bluetooth carries about 125 KB/s), sends in resumable 1 MB segments, and deletes its copy only when the phone reports that exact file (name, size, SHA-256) verified in Drive. No phone in range, or a phone without Drive: the watch's own upload path runs unchanged.
 - Recording-only controls: `RecorderSettings` has `health_monitoring_enabled`, `diagnostics_upload_enabled` (health/status JSONL and investigation logs to Drive) and `phone_relay_enabled`, all settable from the phone. With health sensing off the heart rate and stress complications return `NoDataComplicationData`, so the face shows nothing there.
-- Watch face delivery: `face/FaceWatchService.kt` (phone, connected-device foreground service) checks Drive for a new `agent_face.json` every minute and sends the watch `RefreshAgentFace`; the watch still validates through its normal Drive sync. The WFF face is time / text block / one bottom line (heart rate, battery, stress); several tests and the predeploy verifier pin those coordinates.
+- Watch face delivery: `face/FaceWatchService.kt` (phone, connected-device foreground service, debug builds only; Play builds use the 15-minute `FaceWatchWorker`) checks Drive for a new `agent_face.json` every minute and sends the watch `RefreshAgentFace`; the watch still validates through its normal Drive sync. The WFF face is time / text block / one bottom line (heart rate, battery, stress); several tests and the predeploy verifier pin those coordinates.
 - The phone is optional. Never make the watch depend on it, and never add a backend, analytics, or crash SDK to either app.
 
 Audio path:

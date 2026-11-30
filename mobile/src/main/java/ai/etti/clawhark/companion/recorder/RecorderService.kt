@@ -1,5 +1,6 @@
 package ai.etti.clawhark.companion.recorder
 
+import android.annotation.SuppressLint
 import ai.etti.clawhark.companion.recorder.upload.RecorderUploads
 import ai.etti.clawhark.companion.recorder.upload.UploadDrain
 import ai.etti.clawhark.companion.recorder.upload.UploadPolicy
@@ -219,6 +220,8 @@ class RecorderService : Service() {
         stopSelf()
     }
 
+    // The manifest declares foregroundServiceType="microphone"; lint misreads the merged release manifest.
+    @SuppressLint("ForegroundServiceType")
     private fun enterForeground(): Boolean = try {
         val notification = notifications.ongoing(RecorderRuntime.state.value.copy(machine = MachineState(Phase.Starting)), battery)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0

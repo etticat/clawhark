@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Play builds leave out the instant watch-face watcher (a connected-device foreground
+  service that polls Drive every minute). FaceWatchWorker still checks every 15 minutes.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.CHANGE_NETWORK_STATE"
+        tools:node="remove" />
+
+    <application>
+        <service
+            android:name="ai.etti.clawhark.companion.face.FaceWatchService"
+            tools:node="remove" />
+    </application>
+</manifest>

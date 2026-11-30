@@ -166,6 +166,7 @@ fun SettingsScreen(
             }
         }
 
+        if (BuildConfig.FACE_WATCH_SERVICE) {
         Spacer(Modifier.height(28.dp))
         Eyebrow("Watch face")
         Spacer(Modifier.height(12.dp))
@@ -179,6 +180,7 @@ fun SettingsScreen(
                 enabled = true,
                 onChange = onFastFaceUpdates
             )
+        }
         }
 
         Spacer(Modifier.height(28.dp))
