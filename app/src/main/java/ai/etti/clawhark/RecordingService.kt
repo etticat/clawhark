@@ -2,6 +2,9 @@ package ai.etti.clawhark
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import androidx.core.app.NotificationCompat
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -378,6 +381,7 @@ class RecordingService : Service() {
                     JSONObject().put("enabled", enabled).put("source", "settings")
                 )
                 healthMetricsTracker.refreshAdaptiveBatteryPlan(currentAdaptiveBatteryPlan())
+                refreshForegroundServiceType()
                 writeBridgeStatus(if (enabled) "health-monitoring-enabled" else "health-monitoring-disabled")
                 requestComplicationRefresh()
             }
@@ -552,13 +556,24 @@ class RecordingService : Service() {
             Intent(this, MainActivity::class.java)
         }
         val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("ClawHark")
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pending)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
-            .build()
+        // Wear OS quality (WO-V4): a long-running recording surfaces as an Ongoing Activity,
+        // so the watch face and recents show it and tapping returns to the app.
+        runCatching {
+            OngoingActivity.Builder(applicationContext, NOTIFICATION_ID, builder)
+                .setStaticIcon(android.R.drawable.ic_btn_speak_now)
+                .setTouchIntent(pending)
+                .setStatus(Status.Builder().addTemplate(contentText).build())
+                .build()
+                .apply(applicationContext)
+        }.onFailure { AppLog.w(TAG, "Ongoing activity unavailable: ${it.message}") }
+        return builder.build()
     }
 
     private fun ensureForegroundSession(): Boolean {
@@ -588,12 +603,28 @@ class RecordingService : Service() {
     }
 
     private fun recorderForegroundServiceType(): Int {
-        val healthType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-        } else {
-            0
-        }
-        return ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or healthType
+        // ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, plus ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        // only when a health permission is granted: otherwise startForeground fails outright.
+        val granted = RecorderForegroundServiceTypePolicy.HEALTH_TYPE_PREREQUISITES
+            .filter { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+            .toSet()
+        return RecorderForegroundServiceTypePolicy.serviceType(
+            sdkInt = Build.VERSION.SDK_INT,
+            healthMonitoringEnabled = RecorderSettings.isHealthMonitoringEnabled(this),
+            granted = granted,
+        )
+    }
+
+    /** Re-declare the foreground types when health permissions or the health switch change. */
+    private fun refreshForegroundServiceType() {
+        if (!foregroundSessionStarted) return
+        runCatching {
+            startForeground(
+                NOTIFICATION_ID,
+                createNotification(lastNotificationContentText ?: listeningNotificationText()),
+                recorderForegroundServiceType()
+            )
+        }.onFailure { AppLog.w(TAG, "Could not refresh foreground service type: ${it.message}") }
     }
 
     private fun deferOrRunStartupRecordingUpload() {
@@ -1269,6 +1300,7 @@ class RecordingService : Service() {
 
     fun refreshHealthTrackingPermissions() {
         AppLog.i(TAG, "Refreshing health trackers after permission change")
+        refreshForegroundServiceType()
         healthMetricsTracker.refreshPermissions(currentAdaptiveBatteryPlan(), resetSamsungBackoff = true)
         uploadHealthMetrics()
         writeBridgeStatus("health-permissions-refreshed")

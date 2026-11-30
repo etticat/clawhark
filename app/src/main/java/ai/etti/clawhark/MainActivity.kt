@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private var authPollingJob: Job? = null
     private var authDotCount = 0
     private var optionalHealthPermissionsRequested = false
+    private var foregroundHealthPermissionsRequested = false
     private var pendingHealthPermissionRefresh = false
     private var foregroundMicRearmRequested = false
     private var disclosureDialogShowing = false
@@ -594,8 +595,24 @@ class MainActivity : Activity() {
         }
         val needed = (missingRequired + missingOptional).distinct()
         if (needed.isNotEmpty()) {
-            if (missingOptional.isNotEmpty()) optionalHealthPermissionsRequested = true
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 1)
+            if (missingOptional.isNotEmpty()) {
+                val background = RuntimePermissionPolicy.backgroundHealthPermissions(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    targetSdkInt = applicationInfo.targetSdkVersion
+                )
+                // Each stage is asked once per launch; a decline is respected.
+                foregroundHealthPermissionsRequested = true
+                if (missingOptional.any { it in background }) optionalHealthPermissionsRequested = true
+            }
+            if (missingRequired.isEmpty()) {
+                // Optional-only requests often come from inside a permission result (via
+                // ensureRecordingStarted); Android ignores a request made there, so post it.
+                window.decorView.postDelayed({
+                    if (!isFinishing && !isDestroyed) ActivityCompat.requestPermissions(this, needed.toTypedArray(), 1)
+                }, 300)
+            } else {
+                ActivityCompat.requestPermissions(this, needed.toTypedArray(), 1)
+            }
         }
         return missingRequired.isEmpty()
     }
@@ -609,7 +626,11 @@ class MainActivity : Activity() {
                 "ClawHark continuously records microphone audio and, if you allow it, reads " +
                     "heart rate, HRV, stress, and movement from this watch.\n\n" +
                     "Recordings and health data are stored on the watch and uploaded only to YOUR " +
-                    "own Google Drive. Nothing is sent to anyone else.\n\n" +
+                    "own Google Drive, directly or through your own phone running ClawHark. " +
+                    "Nothing is sent to anyone else.\n\n" +
+                    "It records everyone in earshot. In many places recording a conversation " +
+                    "needs everyone's consent; following the law where you are is your " +
+                    "responsibility.\n\n" +
                     "Grant microphone and health permissions to continue?"
             )
             .setCancelable(false)
@@ -637,6 +658,11 @@ class MainActivity : Activity() {
                 it.refreshHealthTrackingPermissions()
                 pendingHealthPermissionRefresh = false
             }
+            // Recording is running; now offer the optional health permissions (one stage each).
+            // Posted: Android ignores a new request made from inside the previous request's result.
+            if (!optionalHealthPermissionsRequested && missingOptionalHealthPermissions().isNotEmpty()) {
+                window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) checkPermissions() }, 300)
+            }
         }
     }
 
@@ -659,9 +685,22 @@ class MainActivity : Activity() {
         } else {
             emptyList()
         }
-        return (basePermissions + samsungPermissions).distinct().filter {
+        val missing = (basePermissions + samsungPermissions).distinct().filter {
             ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
+        // Android drops a background sensor permission asked for in the same prompt as its
+        // foreground one, so heart rate and activity come first and background reading after.
+        val background = RuntimePermissionPolicy.backgroundHealthPermissions(
+            sdkInt = Build.VERSION.SDK_INT,
+            targetSdkInt = applicationInfo.targetSdkVersion
+        )
+        val foregroundMissing = missing.filterNot { it in background }
+        if (foregroundMissing.isNotEmpty() && !foregroundHealthPermissionsRequested) return foregroundMissing
+        val vitalGranted = HealthPermissionPolicy.vitalPermissions(
+            sdkInt = Build.VERSION.SDK_INT,
+            targetSdkInt = applicationInfo.targetSdkVersion
+        ).all { ActivityCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+        return if (vitalGranted) missing.filter { it in background } else emptyList()
     }
 
     private fun requiredRuntimePermissions(): List<String> {

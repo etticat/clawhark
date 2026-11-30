@@ -66,6 +66,7 @@ android {
 
 dependencies {
     implementation("androidx.wear:wear:1.3.0")
+    implementation("androidx.wear:wear-ongoing:1.0.0")
     implementation(project(":link"))
     // Data Layer link to the optional phone companion. Device-to-device only; no server.
     implementation("com.google.android.gms:play-services-wearable:18.2.0")

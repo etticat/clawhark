@@ -38,7 +38,7 @@ object PhoneLog {
         installCrashHandler()
         writerThread.execute { prune(logDir) }
         val version = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} (${it.longVersionCode})" }
+            context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" }
         }.getOrDefault("unknown")
         i(
             "App",

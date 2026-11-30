@@ -45,3 +45,4 @@ clawhark-*-evidence/
 
 # Kotlin compiler session data
 .kotlin/
+.DS_Store

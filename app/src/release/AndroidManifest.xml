@@ -11,5 +11,12 @@
         <service
             android:name="ai.etti.clawhark.AgentWatchFaceService"
             tools:node="remove" />
+        <!-- Only legacy (non-WFF) watch faces use these androidx.wear.watchface components. -->
+        <service
+            android:name="androidx.wear.watchface.control.WatchFaceControlService"
+            tools:node="remove" />
+        <activity
+            android:name="androidx.wear.watchface.ComplicationHelperActivity"
+            tools:node="remove" />
     </application>
 </manifest>

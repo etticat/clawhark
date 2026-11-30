@@ -12,7 +12,7 @@ Turn a Wear OS watch into a private AI wearable with always-on Drive sync.
 
 ClawHark turns your existing Wear OS watch into a private AI wearable: always-on audio recording, Google Drive sync, health-aware watch context, and an agent-ready status bridge.
 
-Like Omi, Limitless, or Bee, but open source and running on hardware you already own.
+It runs on hardware you already own, with no ClawHark server in between.
 
 ALWAYS-ON RECORDING
 
@@ -37,7 +37,7 @@ KEY FEATURES
 - Google Drive `drive.file` sync
 - On-watch Drive device-code linking
 - Local status bridge for AI agents
-- Agent Face and watchface complication support
+- Watch complications for recording status, heart rate and stress, plus an Agent Face for your assistant
 - Health, movement, stress, HR/HRV, and battery diagnostics
 - Boot/package-update restart path
 - Optional phone companion for setup, Drive linking, and handing off to your agent (the watch also works standalone)
@@ -51,12 +51,11 @@ PRIVACY FIRST
 - No tracking
 - Audio and telemetry go from your watch (or phone, when you record there) to your Google Drive
 - Scoped OAuth: `drive.file`
-- Open source and auditable
+- A persistent notification shows whenever ClawHark records
 
-OPEN SOURCE
+RECORDING RESPONSIBLY
 
-ClawHark is MIT licensed.
-https://github.com/etticat/clawhark
+ClawHark records everyone within range of the microphone. In many places recording a conversation requires the consent of everyone in it. Telling people and following the law where you are is your responsibility.
 
 ## Category
 
