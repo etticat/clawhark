@@ -4,6 +4,10 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
+    <!-- The activities lock portrait, which Play would otherwise read as a hard requirement.
+         Round watches (Wear OS 6, Galaxy Watch) report no screen orientation feature, so Play
+         would hide the app from them. -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.BODY_SENSORS" />

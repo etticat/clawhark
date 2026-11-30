@@ -4105,9 +4105,9 @@ class RecorderConfigurationTest {
         assertTrue(layout.indexOf("reconnectDriveBtn") < layout.indexOf("toggleBtn"))
         assertTrue(layout.contains("Recorder ON · Settings"))
         assertTrue(buildFile.contains("targetSdk = 35"))
-        assertTrue(watchfaceBuildFile.contains("versionCode = 27"))
+        assertTrue(watchfaceBuildFile.contains("versionCode = 28"))
         assertTrue(watchfaceBuildFile.contains("versionName = \"1.4.0\""))
-        assertTrue(buildFile.contains("versionCode = 27"))
+        assertTrue(buildFile.contains("versionCode = 28"))
         assertTrue(buildFile.contains("versionName = \"1.4.0\""))
     }
 
@@ -6207,6 +6207,10 @@ class RecorderConfigurationTest {
         assertTrue(mainActivityManifest.contains("android:screenOrientation=\"portrait\""))
         assertTrue(agentFaceActivityManifest.contains("android:screenOrientation=\"portrait\""))
         assertTrue(micRearmActivityManifest.contains("android:screenOrientation=\"portrait\""))
+        assertTrue(
+            "Portrait-locked activities must not make Play hide the app from round watches",
+            manifestSource.contains("<uses-feature android:name=\"android.hardware.screen.portrait\" android:required=\"false\" />")
+        )
 
         assertTrue(healthTrackerSource.contains("CONTINUOUS_HEALTH_SERVICES_MEASURE_ENABLED"))
         assertTrue(healthTrackerSource.contains("RAW_HEART_RATE_SENSOR_FALLBACK_ENABLED"))
@@ -11001,11 +11005,11 @@ class RecorderConfigurationTest {
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys package ai.etti.clawhark.face"* ]]; then
-              printf "Package [ai.etti.clawhark.face] versionCode=27 versionName=1.4.0\n"
+              printf "Package [ai.etti.clawhark.face] versionCode=28 versionName=1.4.0\n"
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys package ai.etti.clawhark"* ]]; then
-              printf "Package [ai.etti.clawhark] versionCode=27 versionName=1.4.0\n"
+              printf "Package [ai.etti.clawhark] versionCode=28 versionName=1.4.0\n"
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys wallpaper"* ]]; then

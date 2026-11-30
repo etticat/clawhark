@@ -3969,10 +3969,10 @@ class AgentAcceptanceRunScriptTest {
             writeText("package:/data/app/ai.etti.clawhark.face/base.apk\n")
         }
         val appPackage = File(bundle, "package-ai.etti.clawhark.txt").apply {
-            writeText("Package [ai.etti.clawhark] versionCode=27 versionName=1.4.0\n")
+            writeText("Package [ai.etti.clawhark] versionCode=28 versionName=1.4.0\n")
         }
         val facePackage = File(bundle, "package-ai.etti.clawhark.face.txt").apply {
-            writeText("Package [ai.etti.clawhark.face] versionCode=27 versionName=1.4.0\n")
+            writeText("Package [ai.etti.clawhark.face] versionCode=28 versionName=1.4.0\n")
         }
         val wallpaper = File(bundle, "dumpsys-wallpaper.txt").apply {
             writeText("ai.etti.clawhark.face\n")

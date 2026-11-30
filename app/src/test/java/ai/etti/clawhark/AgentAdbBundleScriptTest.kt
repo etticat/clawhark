@@ -89,7 +89,7 @@ class AgentAdbBundleScriptTest {
             assertEquals("pass", versions.getString("status"))
             assertTrue(versions.getBoolean("package_versions_current"))
             assertEquals("1.4.0", versions.getJSONObject("latest").getString("app_version_name"))
-            assertEquals(27, versions.getJSONObject("latest").getInt("app_version_code"))
+            assertEquals(28, versions.getJSONObject("latest").getInt("app_version_code"))
         } finally {
             root.deleteRecursively()
         }
@@ -231,17 +231,17 @@ class AgentAdbBundleScriptTest {
             .put("type", "health_snapshot")
             .put("timestamp_ms", 2_000L)
             .put("app_version_name", "1.4.0")
-            .put("app_version_code", 27)
+            .put("app_version_code", 28)
             .put("watchface_version_name", "1.4.0")
-            .put("watchface_version_code", 27)
+            .put("watchface_version_code", 28)
             .put("watchface_version_aligned", true)
             .toString()
         val status = JSONObject()
             .put("timestamp_ms", 2_500L)
             .put("app_version_name", "1.4.0")
-            .put("app_version_code", 27)
+            .put("app_version_code", 28)
             .put("watchface_version_name", "1.4.0")
-            .put("watchface_version_code", 27)
+            .put("watchface_version_code", 28)
             .put("watchface_version_aligned", true)
             .put("recording", true)
             .put("audio_record_active", true)
@@ -301,10 +301,10 @@ class AgentAdbBundleScriptTest {
                 print("Wireless powered: true\nstatus: 2\nlevel: 11")
                 sys.exit(0)
             if "dumpsys package ai.etti.clawhark.face" in cmd:
-                print("Package [ai.etti.clawhark.face] versionCode=27 versionName=1.4.0")
+                print("Package [ai.etti.clawhark.face] versionCode=28 versionName=1.4.0")
                 sys.exit(0)
             if "dumpsys package ai.etti.clawhark" in cmd:
-                print("Package [ai.etti.clawhark] versionCode=27 versionName=1.4.0")
+                print("Package [ai.etti.clawhark] versionCode=28 versionName=1.4.0")
                 sys.exit(0)
             if "dumpsys wallpaper" in cmd:
                 print("ai.etti.clawhark.face")

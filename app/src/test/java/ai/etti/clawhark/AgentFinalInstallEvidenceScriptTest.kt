@@ -95,12 +95,12 @@ class AgentFinalInstallEvidenceScriptTest {
                 "1.4.0",
                 pixelDevice.getJSONObject("adb_probe").getString("app_version_name")
             )
-            assertEquals(27, pixelDevice.getJSONObject("adb_probe").getInt("app_version_code"))
+            assertEquals(28, pixelDevice.getJSONObject("adb_probe").getInt("app_version_code"))
             assertEquals(
                 "1.4.0",
                 pixelDevice.getJSONObject("adb_probe").getString("watchface_version_name")
             )
-            assertEquals(27, pixelDevice.getJSONObject("adb_probe").getInt("watchface_version_code"))
+            assertEquals(28, pixelDevice.getJSONObject("adb_probe").getInt("watchface_version_code"))
             assertTrue(pixelDevice.getBoolean("rotation_locked"))
             assertEquals("adb_probe", pixelDevice.getString("rotation_locked_source"))
             assertTrue(
@@ -340,7 +340,7 @@ class AgentFinalInstallEvidenceScriptTest {
             assertTrue(
                 probe.getJSONArray("package_version_blockers")
                     .join("\n")
-                    .contains("app_version_code_stale:22!=27")
+                    .contains("app_version_code_stale:22!=28")
             )
             assertTrue(
                 probe.getJSONArray("package_version_blockers")
@@ -1605,7 +1605,7 @@ class AgentFinalInstallEvidenceScriptTest {
         includeWatchfaceDecisionTrace: Boolean = true,
         tracePayloadDriveBacked: Boolean = true,
         rotationLocked: Boolean = true,
-        packageVersionCode: Int = 27,
+        packageVersionCode: Int = 28,
         packageVersionName: String = "1.4.0",
         statusOverrides: JSONObject = JSONObject()
     ): File {

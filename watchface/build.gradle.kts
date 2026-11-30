@@ -23,7 +23,7 @@ android {
         applicationId = "ai.etti.clawhark.face"
         minSdk = 33
         targetSdk = 35
-        versionCode = 27
+        versionCode = 28
         versionName = "1.4.0"
     }
 
