@@ -20,7 +20,7 @@ ClawHark is an open-source app for Wear OS watches with an optional Android phon
 | Device diagnostics (watch, while diagnostics upload is on) | Battery level, recorder status and app logs for troubleshooting | Stored on the watch, then uploaded to your Google Drive |
 | Google Drive files created by ClawHark | Upload recordings, health logs, diagnostics, and the Agent Face file your own assistant writes | Your personal Drive account only, in a `ClawHark` folder |
 
-Health monitoring, diagnostics upload and the phone relay can each be switched off in the watch settings or from the phone companion. With health monitoring off, no health data is read.
+Health monitoring, diagnostics upload and the phone relay can each be switched off in the watch settings or from the phone companion. With health monitoring off, ClawHark reads no heart rate or other health measurements. If "Pause mic while asleep" is on (and activity recognition is allowed), the watch still reads its own asleep/awake state, only to pause the microphone on the watch.
 
 ### What we do not collect
 
@@ -77,8 +77,9 @@ Changes to this policy are published in this file, with the date above updated.
 
 ## Open Source
 
-ClawHark is MIT licensed.
+ClawHark is MIT licensed. You can inspect the code at:
+https://github.com/etticat/clawhark
 
 ## Contact
 
-ClawHark is published by the Google Play developer "etticat". For questions about this policy or your data, use the contact email shown on ClawHark's Google Play listing.
+ClawHark is published by the Google Play developer "etticat". For questions about this policy or your data, open an issue at https://github.com/etticat/clawhark/issues or use the contact email shown on ClawHark's Google Play listing.
