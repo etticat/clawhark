@@ -1,7 +1,7 @@
 # ClawHark - Definitive Reference
 
 > Last updated: 2026-11-12
-> Package: `ai.etti.clawhark` | Watch version: 1.4.0 (versionCode 28) | Phone companion versionCode: 1000028
+> Package: `ai.etti.clawhark` | Watch version: 1.4.0 (versionCode 29) | Phone companion versionCode: 1000028
 > Play Store package: `ai.etti.clawhark`
 
 ## What ClawHark Is

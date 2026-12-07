@@ -37,6 +37,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        RoundScreenInsets.apply(findViewById(R.id.settingsScroll))
         AuthManager.init(this)
 
         recorderBtn = findViewById(R.id.recorderBtn)

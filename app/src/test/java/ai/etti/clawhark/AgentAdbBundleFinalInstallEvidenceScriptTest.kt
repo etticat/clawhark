@@ -157,9 +157,9 @@ class AgentAdbBundleFinalInstallEvidenceScriptTest {
         File(bundle, "pm-path-ai.etti.clawhark.face.txt")
             .writeText("package:/data/app/ai.etti.clawhark.face/base.apk\n")
         File(bundle, "package-ai.etti.clawhark.txt")
-            .writeText("Package [ai.etti.clawhark] versionCode=28 versionName=1.4.0\n")
+            .writeText("Package [ai.etti.clawhark] versionCode=29 versionName=1.4.0\n")
         File(bundle, "package-ai.etti.clawhark.face.txt")
-            .writeText("Package [ai.etti.clawhark.face] versionCode=28 versionName=1.4.0\n")
+            .writeText("Package [ai.etti.clawhark.face] versionCode=29 versionName=1.4.0\n")
         File(bundle, "dumpsys-wallpaper.txt").writeText(
             "mWallpaperComponent=ComponentInfo{com.samsung.wear.watchface.runtime/" +
                 "com.google.wear.watchface.runtime.DeclarativeWatchFaceRuntime0}\n"

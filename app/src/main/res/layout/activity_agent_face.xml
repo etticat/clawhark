@@ -14,6 +14,7 @@
         android:visibility="gone" />
 
     <ScrollView
+        android:id="@+id/agentFaceScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="#99000000"
@@ -113,9 +114,13 @@
             <Button
             android:id="@+id/faceSyncButton"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@drawable/secondary_button"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="6dp"
             android:minHeight="38dp"
             android:text="Sync Drive"
             android:textAllCaps="false"
@@ -125,9 +130,13 @@
             <Button
             android:id="@+id/faceRecorderToggleButton"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="@drawable/primary_button"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="6dp"
             android:minHeight="40dp"
             android:text="Recorder ON · Settings"
             android:textAllCaps="false"

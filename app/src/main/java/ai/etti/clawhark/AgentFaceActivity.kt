@@ -44,6 +44,7 @@ class AgentFaceActivity : Activity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setContentView(R.layout.activity_agent_face)
+        RoundScreenInsets.apply(findViewById(R.id.agentFaceScroll))
         AppLog.init(this)
         AuthManager.init(this)
 

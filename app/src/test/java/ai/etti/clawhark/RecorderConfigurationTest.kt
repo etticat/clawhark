@@ -4105,9 +4105,9 @@ class RecorderConfigurationTest {
         assertTrue(layout.indexOf("reconnectDriveBtn") < layout.indexOf("toggleBtn"))
         assertTrue(layout.contains("Recorder ON · Settings"))
         assertTrue(buildFile.contains("targetSdk = 35"))
-        assertTrue(watchfaceBuildFile.contains("versionCode = 28"))
+        assertTrue(watchfaceBuildFile.contains("versionCode = 29"))
         assertTrue(watchfaceBuildFile.contains("versionName = \"1.4.0\""))
-        assertTrue(buildFile.contains("versionCode = 28"))
+        assertTrue(buildFile.contains("versionCode = 29"))
         assertTrue(buildFile.contains("versionName = \"1.4.0\""))
     }
 
@@ -11005,11 +11005,11 @@ class RecorderConfigurationTest {
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys package ai.etti.clawhark.face"* ]]; then
-              printf "Package [ai.etti.clawhark.face] versionCode=28 versionName=1.4.0\n"
+              printf "Package [ai.etti.clawhark.face] versionCode=29 versionName=1.4.0\n"
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys package ai.etti.clawhark"* ]]; then
-              printf "Package [ai.etti.clawhark] versionCode=28 versionName=1.4.0\n"
+              printf "Package [ai.etti.clawhark] versionCode=29 versionName=1.4.0\n"
               exit 0
             fi
             if [[ "${'$'}args" == *"dumpsys wallpaper"* ]]; then

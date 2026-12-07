@@ -82,6 +82,7 @@ class MainActivity : Activity() {
         driveUploader = DriveUploader(this)
 
         rootScroll = findViewById(R.id.rootScroll)
+        RoundScreenInsets.apply(rootScroll)
         toggleBtn = findViewById(R.id.toggleBtn)
         forceUploadBtn = findViewById(R.id.forceUploadBtn)
         reconnectDriveBtn = findViewById(R.id.reconnectDriveBtn)
